@@ -13,12 +13,12 @@ const raizorpay ="razorpay"
 
 
 let mongoConnection;
-const hosted = process.env.RENDER === "true" || process.env.NODE_ENV === "production";
+const production = process.env.NODE_ENV === "production";
 
 async function connectToDatabase() {
     const uri = process.env.MONGODB_URI?.trim();
 
-    if (!uri && hosted) {
+    if (!uri && production) {
         throw new Error("Set MONGODB_URI to the MongoDB Atlas connection string.");
     }
 
@@ -98,6 +98,10 @@ app.use(express.json({ limit: "3mb" }));
 app.use(methodOverride("_method"));
 app.engine('ejs',ejsMate);
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/health", (req, res) => {
+    const connected = mongoose.connection.readyState === 1;
+    res.status(connected ? 200 : 503).json({ status: connected ? "ok" : "database unavailable" });
+});
 app.use(["/listings", "/orders"], requireDatabase);
 
 app.get("/",(req,res)=> res.render("listings/home.ejs"));
@@ -288,7 +292,7 @@ async function startServer() {
         return;
     }
 
-    app.listen(PORT, () => {
+    app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server is listening to port ${PORT}`);
     });
 }
