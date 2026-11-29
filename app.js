@@ -13,7 +13,7 @@ const raizorpay ="razorpay"
 
 
 let mongoConnection;
-const hosted = process.env.RENDER === "true" || process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+const hosted = process.env.RENDER === "true" || process.env.NODE_ENV === "production";
 const atlasHosts = [
     "ac-f4d7yzi-shard-00-00.3ysk7ac.mongodb.net:27017",
     "ac-f4d7yzi-shard-00-01.3ysk7ac.mongodb.net:27017",
@@ -65,7 +65,6 @@ function parseFlavourOptions(options) {
 
 app.set("view engine","ejs");
 app.set("views",path.join(__dirname,"views"));
-app.locals.enableSpeedInsights = process.env.VERCEL === "1";
 app.use(express.urlencoded({extended:true, limit: "4mb"}));
 // Keep the raw body available for Razorpay's webhook signature verification.
 app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), async (req, res, next) => {
