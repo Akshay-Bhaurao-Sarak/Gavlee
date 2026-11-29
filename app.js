@@ -13,12 +13,22 @@ const raizorpay ="razorpay"
 
 
 let mongoConnection;
+const atlasHosts = [
+    "ac-f4d7yzi-shard-00-00.3ysk7ac.mongodb.net:27017",
+    "ac-f4d7yzi-shard-00-01.3ysk7ac.mongodb.net:27017",
+    "ac-f4d7yzi-shard-00-02.3ysk7ac.mongodb.net:27017",
+].join(",");
 
 async function connectToDatabase() {
-    const uri = process.env.MONGODB_URI?.trim();
-    const hosted = process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+    let uri = process.env.MONGODB_URI?.trim();
+    const atlasPassword = process.env.MONGODB_PASSWORD;
+    if (!uri && atlasPassword) {
+        uri = `mongodb://akshay9680952_db_user:${encodeURIComponent(atlasPassword)}@${atlasHosts}/gavlee?ssl=true&replicaSet=atlas-l7vj2l-shard-0&authSource=admin`;
+    }
+
+    const hosted = process.env.RENDER === "true" || process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
     if (!uri && hosted) {
-        throw new Error("Set MONGODB_URI to the MongoDB Atlas connection string.");
+        throw new Error("Set MONGODB_URI or MONGODB_PASSWORD to connect to MongoDB Atlas.");
     }
 
     mongoConnection ??= mongoose.connect(uri || "mongodb://127.0.0.1:27017/gavlee", {
