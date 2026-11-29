@@ -13,6 +13,7 @@ const raizorpay ="razorpay"
 
 
 let mongoConnection;
+const hosted = process.env.RENDER === "true" || process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
 const atlasHosts = [
     "ac-f4d7yzi-shard-00-00.3ysk7ac.mongodb.net:27017",
     "ac-f4d7yzi-shard-00-01.3ysk7ac.mongodb.net:27017",
@@ -26,13 +27,14 @@ async function connectToDatabase() {
         uri = `mongodb://akshay9680952_db_user:${encodeURIComponent(atlasPassword)}@${atlasHosts}/gavlee?ssl=true&replicaSet=atlas-l7vj2l-shard-0&authSource=admin`;
     }
 
-    const hosted = process.env.RENDER === "true" || process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
     if (!uri && hosted) {
         throw new Error("Set MONGODB_URI or MONGODB_PASSWORD to connect to MongoDB Atlas.");
     }
 
     mongoConnection ??= mongoose.connect(uri || "mongodb://127.0.0.1:27017/gavlee", {
         serverSelectionTimeoutMS: 5000,
+    }).then(() => {
+        console.log("MongoDB connected.");
     }).catch(error => {
         mongoConnection = undefined;
         throw error;
@@ -289,6 +291,11 @@ if (require.main === module) {
     const PORT = process.env.PORT || 8080;
     app.listen(PORT, () => {
         console.log(`Server is listening to port ${PORT}`);
+        if (!hosted) {
+            connectToDatabase().catch(error => {
+                console.error("MongoDB connection failed:", error.message);
+            });
+        }
     });
 }
 
