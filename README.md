@@ -9,4 +9,6 @@ The app does not use accounts or sign-in. Product and order data are stored in M
 
 ## Deploying to Render
 
-In the web service's **Environment** settings, set `MONGODB_PASSWORD` to the raw password for the Atlas database user `akshay9680952_db_user`. Remove the old `MONGODB_URI` if you use this option, since a nonempty `MONGODB_URI` takes precedence. The app encodes the password and connects to the `gavlee` database. Choose **Save and deploy**, then open `/listings`.
+Create a **Web Service** from this repository with `npm install` as the build command and `npm start` as the start command. In the service's **Environment** settings, add `MONGODB_URI` with the complete Atlas driver connection string. The URI must contain the Atlas database user's real password and `/gavlee` before the query string. Choose **Save and deploy** after changing the variable.
+
+The server connects to Atlas before it starts accepting requests. A successful deployment log contains `MongoDB connected.` followed by `Server is listening to port ...`. If authentication fails, the deployment exits and the log reports the Atlas error instead of serving an empty catalog.
