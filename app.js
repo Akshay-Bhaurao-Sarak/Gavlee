@@ -16,10 +16,17 @@ let mongoConnection;
 const production = process.env.NODE_ENV === "production";
 
 async function connectToDatabase() {
-    const uri = process.env.MONGODB_URI?.trim();
+    let uri = process.env.MONGODB_URI?.trim();
+    const atlasPassword = process.env.MONGODB_PASSWORD;
+    if (!uri && atlasPassword) {
+        const username = encodeURIComponent(process.env.MONGODB_USERNAME || "akshay9680952_db_user");
+        const password = encodeURIComponent(atlasPassword);
+        const clusterHost = process.env.MONGODB_CLUSTER_HOST || "cluster0.3ysk7ac.mongodb.net";
+        uri = `mongodb+srv://${username}:${password}@${clusterHost}/gavlee?retryWrites=true&w=majority&appName=Cluster0`;
+    }
 
     if (!uri && production) {
-        throw new Error("Set MONGODB_URI to the MongoDB Atlas connection string.");
+        throw new Error("Set MONGODB_URI or MONGODB_PASSWORD to connect to MongoDB Atlas.");
     }
 
     mongoConnection ??= mongoose.connect(uri || "mongodb://127.0.0.1:27017/gavlee", {

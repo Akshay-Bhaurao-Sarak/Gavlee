@@ -9,4 +9,4 @@ The app does not use accounts or sign-in. Product and order data are stored in M
 
 ## Deploying to Railway
 
-Create a Railway service from this repository. In the service's **Variables** tab, add `MONGODB_URI` with the complete Atlas connection string from the private `.env` file, then review and deploy the staged variable change. Railway uses `npm start`, listens on its injected `PORT`, and checks `/health` before promoting the deployment.
+Create a Railway service from this repository. In the service's **Variables** tab, add `MONGODB_URI` with the complete Atlas connection string from the private `.env` file, then review and deploy the staged variable change. If the service already has `MONGODB_PASSWORD`, the app uses it with the Gavlee Atlas database user and cluster. Railway uses `npm start`, listens on its injected `PORT`, and checks `/health` before promoting the deployment.
