@@ -333,6 +333,7 @@ font-weight:400 !important;
 .listing-card-actions > .btn { display: flex; width: 100%; height: 2.9rem; align-items: center; justify-content: center; box-sizing: border-box; padding: .5rem; text-align: center; white-space: nowrap; }
 .listing-card-actions > .cart-add-button { border-color: #198754; background: #198754; color: #fff; }
 .listing-card-actions > .cart-add-button:hover { border-color: #157347; background: #157347; color: #fff; }
+.listing-card-actions > .cart-add-button:disabled { border-color: #12643e; background: #12643e; color: #fff; opacity: 1; }
 .listing-quantity-picker { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; padding: .35rem .15rem 0; color: #555146; font-size: .82rem; }
 .quantity-stepper { display: flex; align-items: center; gap: .5rem; }
 .quantity-stepper button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid #c9c1af; border-radius: .4rem; background: #fffdf8; color: #28734b; font-size: 1.1rem; font-weight: 700; }
@@ -821,29 +822,6 @@ font-weight:400 !important;
 .hero-previous { left: 1rem; }
 .hero-next { right: 1rem; }
 
-.hero-dots {
-    position: absolute;
-    z-index: 2;
-    bottom: 1rem;
-    left: 50%;
-    display: flex;
-    gap: 0.5rem;
-    transform: translateX(-50%);
-}
-
-.hero-dot {
-    width: 0.6rem;
-    height: 0.6rem;
-    padding: 0;
-    border: 1px solid #5f512f;
-    border-radius: 50%;
-    background: transparent;
-}
-
-.hero-dot.active {
-    background: #5f512f;
-}
-
 @media (max-width: 575.98px) {
     .hero-carousel {
         height: 340px;
@@ -889,13 +867,8 @@ font-weight:400 !important;
 .home-hero h1 { margin: 0; color: var(--home-ink); font-size: clamp(3rem, 6vw, 5.5rem); font-weight: 750; letter-spacing: -.075em; line-height: .99; }
 .home-hero h1 em, .home-endcap h2 em { color: #85692e; font-family: Georgia, serif; font-weight: 400; }
 .home-hero-description { max-width: 390px; margin: 1.5rem 0 1.7rem; color: #5f5a4d; font-size: 1.02rem; line-height: 1.75; }
-.home-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.35rem; }
 .home-button { display: inline-flex; align-items: center; justify-content: center; gap: 1.4rem; min-height: 3.1rem; padding: .8rem 1.2rem; border-radius: .25rem; font-size: .87rem; font-weight: 700; text-decoration: none; transition: transform 160ms ease, background 160ms ease; }
 .home-button:hover { transform: translateY(-2px); }
-.home-button-dark { background: #1d1d19; color: #fff; }
-.home-button-dark:hover { background: var(--home-green); color: #fff; }
-.home-text-link, .home-inline-link { color: var(--home-ink); font-size: .84rem; font-weight: 700; text-decoration: none; }
-.home-text-link:hover, .home-inline-link:hover { color: var(--home-green); }
 .home-hero-note { display: flex; align-items: center; gap: .7rem; margin-top: 3.2rem; color: #716b5c; font-family: Georgia, serif; font-size: .82rem; font-style: italic; line-height: 1.4; }
 .home-note-mark { display: grid; width: 2.15rem; height: 2.15rem; place-items: center; border: 1px solid #b6a779; border-radius: 50%; color: #806324; font-family: Georgia, serif; font-size: 1.1rem; font-style: normal; }
 .home-hero-art { position: relative; display: grid; min-height: 500px; place-items: center; }
@@ -929,7 +902,6 @@ font-weight:400 !important;
 .home-endcap .home-kicker { color: #ffd28a; text-shadow: 0 2px 8px rgb(0 0 0 / 55%); }
 .home-endcap h2 { margin: 0 0 1.3rem; color: #fff8e8; font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 650; letter-spacing: -.06em; line-height: 1.05; text-shadow: 0 2px 14px rgb(0 0 0 / 60%); }
 .home-endcap h2 em { color: #ffcb73; }
-.home-button-light { position: relative; z-index: 1; background: #f28c18; color: #fff; box-shadow: 0 4px 14px rgb(30 11 3 / 35%); }.home-button-light:hover { background: #dc7410; color: #fff; }
 .home-endcap-flower { position: absolute; right: 12%; bottom: -5rem; color: rgb(212 189 122 / 10%); font-size: 20rem; line-height: 1; }
 @media (max-width: 767.98px) {
     .home-hero { margin-bottom: 3.5rem; }
@@ -950,4 +922,4 @@ font-weight:400 !important;
     .home-story-image, .home-story-image img { min-height: 220px; height: 220px; }
     .home-story-aside { display: none; }
 }
-@media (max-width: 390px) { .home-hero-actions { align-items: flex-start; flex-direction: column; gap: .9rem; } .home-category { min-height: 195px; } .home-category-name { font-size: .8rem; } }
+@media (max-width: 390px) { .home-category { min-height: 195px; } .home-category-name { font-size: .8rem; } }
