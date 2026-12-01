@@ -13,7 +13,7 @@
   <button class="hero-arrow hero-next" type="button" aria-label="Next featured product">&#10095;</button>
 </section>
 
-<h3 style="padding: 1rem 0;">All Products</h3>
+<h3 class="listings-heading">All Products</h3>
   <div id="products" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
   <% for(let listing of allListings) { %>
   <% const savedFlavourOptions = (listing.flavourOptions || []).filter(option => option && option.name);
