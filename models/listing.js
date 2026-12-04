@@ -1,12 +1,17 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
+const { data: seedListings } = require("../init/data.js");
+
+const seedFlavoursByTitle = new Map(
+    seedListings.filter(listing => listing.hasFlavours).map(listing => [listing.title, listing.flavourOptions])
+);
 
 const listingSchema = new Schema({
-    title:{
-        type:String,
-        required:true,
+    title: {
+        type: String,
+        required: true,
     },
-    description:String,
+    description: String,
     // Keep the legacy names for older listings. Priced variants use flavourOptions.
     flavours: [String],
     flavourOptions: [{
@@ -16,10 +21,24 @@ const listingSchema = new Schema({
     hasFlavours: Boolean,
     // A product stays delivery-only until the vendor enables pickup.
     storePickup: { type: Boolean, default: false },
-    image:String,
-    price:String,
-    Nutrients:String,
+    image: String,
+    price: String,
+    Nutrients: String,
+    bestBefore: { type: String, trim: true },
 });
 
-const Listing = mongoose.model("Listing",listingSchema);
-module.exports=Listing;
+listingSchema.methods.getFlavourOptions = function () {
+    const savedOptions = (this.flavourOptions || []).filter(option => option?.name);
+    if (savedOptions.length) return savedOptions;
+
+    const savedNames = (this.flavours || []).filter(Boolean);
+    if (savedNames.length) return savedNames.map(name => ({ name, price: this.price }));
+
+    // Older database records can use the seed names at their current catalog price.
+    if (this.hasFlavours === false) return [];
+    const seedOptions = seedFlavoursByTitle.get(this.title?.trim().toUpperCase()) || [];
+    return seedOptions.map(({ name }) => ({ name, price: this.price }));
+};
+
+const Listing = mongoose.model("Listing", listingSchema);
+module.exports = Listing;

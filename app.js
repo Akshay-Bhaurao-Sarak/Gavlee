@@ -8,9 +8,7 @@ const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const crypto = require("crypto");
 const DELIVERY_FEE = 80;
-const raizorpay ="razorpay"
-
-
+const raizorpay = "razorpay"
 
 let mongoConnection;
 const production = process.env.NODE_ENV === "production";
@@ -65,10 +63,10 @@ function parseFlavourOptions(options) {
         .filter(option => option.name && Number.isFinite(option.price) && option.price >= 0);
 }
 
-app.set("view engine","ejs");
-app.set("views",path.join(__dirname,"views"));
+app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
 // Parse bracketed product form fields into nested objects for listing and flavour options.
-app.use(express.urlencoded({extended:true, limit: "4mb"}));
+app.use(express.urlencoded({ extended: true, limit: "4mb"}));
 // Register this before the JSON parser because Razorpay signs the original request bytes.
 app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), async (req, res, next) => {
     try {
@@ -109,7 +107,7 @@ app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1
 app.use(express.json({ limit: "3mb" }));
 // Product forms submit POST and use this query parameter to request PUT or DELETE.
 app.use(methodOverride("_method"));
-app.engine('ejs',ejsMate);
+app.engine('ejs', ejsMate);
 // Paths such as /images/milk.jpeg map to files under public/.
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/health", (req, res) => {
@@ -119,8 +117,8 @@ app.get("/health", (req, res) => {
 // Only routes that need persisted listings or orders wait for MongoDB.
 app.use(["/listings", "/orders"], requireDatabase);
 
-app.get("/",(req,res)=> res.render("listings/home.ejs"));
-app.get("/cart",(req,res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
+app.get("/", (req, res) => res.render("listings/home.ejs"));
+app.get("/cart", (req, res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) => {
     try {
@@ -131,7 +129,7 @@ app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) =>
         res.json(listings.map(listing => String(listing._id)));
     } catch (error) { next(error); }
 });
-app.post("/cart/address", async (req,res,next) => {
+app.post("/cart/address", async (req, res, next) => {
     try {
         const address = String(req.body.address || "").trim().slice(0, 500);
         if (address.length < 8) return res.status(400).json({ error: "Enter a complete delivery address." });
@@ -163,12 +161,9 @@ app.post("/orders", async (req, res, next) => {
             const flavour = String(item.flavour || "").trim().slice(0, 80);
             let unitPrice = Number(listing.price);
             if (flavour) {
-                const option = (listing.flavourOptions || []).find(entry => entry.name === flavour);
-                if (option) unitPrice = Number(option.price);
-                // Older listings can store flavour names without individual prices.
-                else if ((listing.flavours || []).includes(flavour)) unitPrice = Number(listing.price);
-                else if (["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"].includes(String(listing.title).trim().toUpperCase()) && ["Mango", "Strawberry", "Sweet Kesar", "Masala"].includes(flavour)) unitPrice = Number(listing.price);
-                else return res.status(400).json({ error: "A selected product option is no longer available." });
+                const option = listing.getFlavourOptions().find(entry => entry.name === flavour);
+                if (!option) return res.status(400).json({ error: "A selected product option is no longer available." });
+                unitPrice = Number(option.price);
             }
             if (!Number.isFinite(unitPrice) || unitPrice < 0) return res.status(400).json({ error: "A product has an invalid price." });
             subtotal += unitPrice * quantity;
@@ -253,26 +248,26 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
         res.json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
     } catch (error) { next(error); }
 });
-app.get("/checkout/online", (req,res) => res.redirect("/cart"));
+app.get("/checkout/online", (req, res) => res.redirect("/cart"));
 
 // Product catalog and management
-app.get("/listings",async (req,res) => {
-   const allListings = await Listing.find({});
-   res.render("./listings/index.ejs",{ allListings });
+app.get("/listings", async (req, res) => {
+    const allListings = await Listing.find({});
+    res.render("./listings/index.ejs", { allListings });
 });
 
 // Register the fixed path before the parameterized product detail route.
 app.get("/listings/new", (req, res) => {
- res.render("listings/new.ejs");
+    res.render("listings/new.ejs");
 });
 
-app.get("/listings/:id",async (req,res) =>{
- let {id} = req.params;
- const listing = await Listing.findById(id);
- res.render("listings/show.ejs",{ listing });
+app.get("/listings/:id", async (req, res) => {
+    let { id } = req.params;
+    const listing = await Listing.findById(id);
+    res.render("listings/show.ejs", { listing });
 });
 
-app.post("/listings", async (req,res) => {
+app.post("/listings", async (req, res) => {
     const listingData = { ...req.body.listing };
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
@@ -288,14 +283,14 @@ app.post("/listings", async (req,res) => {
     res.redirect("/listings");
 });
 
-app.get("/listings/:id/edit", async (req,res) => {
- let {id} = req.params;
- const listing = await Listing.findById(id);
- res.render("listings/edit.ejs",{ listing });  
+app.get("/listings/:id/edit", async (req, res) => {
+    let { id } = req.params;
+    const listing = await Listing.findById(id);
+    res.render("listings/edit.ejs", { listing });
 });
 
-app.put("/listings/:id", async(req,res)=>{
-    let{id} = req.params;
+app.put("/listings/:id", async (req, res) => {
+    let { id } = req.params;
     const listingData = { ...req.body.listing };
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
@@ -310,14 +305,12 @@ app.put("/listings/:id", async(req,res)=>{
     res.redirect("/listings");
 });
 
-app.delete("/listings/:id", async (req,res) => {
-    let{ id } = req.params;
+app.delete("/listings/:id", async (req, res) => {
+    let { id } = req.params;
     let deletedListing = await Listing.findByIdAndDelete(id);
     console.log(deletedListing);
     res.redirect("/listings");
 });
-
-
 
 async function startServer() {
     const PORT = process.env.PORT || 8080;
@@ -338,4 +331,3 @@ async function startServer() {
 if (require.main === module) startServer();
 
 module.exports = app;
-

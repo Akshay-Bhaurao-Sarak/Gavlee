@@ -1,5 +1,5 @@
-<fieldset class="checkout-choice-group product-fulfillment-options">
-  <legend>Fulfillment options</legend>
+<div class="product-fulfillment-options" role="group" aria-labelledby="product-fulfillment-heading">
+  <span id="product-fulfillment-heading" class="product-details-heading">Fulfillment options</span>
   <label class="checkout-choice">
     <input type="radio" name="listing[storePickup]" value="false" <%= storePickup ? '' : 'checked' %>>
     <img src="/images/fulfillment-delivery.png" alt="" width="60" height="60">
@@ -10,4 +10,4 @@
     <img src="/images/fulfillment-pickup.png" alt="" width="60" height="60">
     <strong>Store pickup</strong>
   </label>
-</fieldset>
+</div>
