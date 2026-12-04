@@ -16,11 +16,12 @@
       </div>
     </div>
 
-    <form method="POST" action="/listings/<%= listing._id %>?_method=PUT" class="new-product-form">
+    <form method="POST" action="/listings/<%= listing._id %>?_method=PUT" class="new-product-form needs-validation">
       <div class="new-product-fields">
         <div class="new-product-field">
           <label for="product-title" class="form-label">Product name <span aria-hidden="true">*</span></label>
           <input id="product-title" name="listing[title]" value="<%= listing.title %>" type="text" class="form-control" required>
+          <div class="invalid-feedback">Please enter a product name.</div>
         </div>
 
         <% const flavourOptions = listing.getFlavourOptions(); %>
@@ -28,16 +29,19 @@
         <div id="product-base-price-field" class="new-product-field" <%= showFlavours ? 'hidden' : '' %>>
           <label for="product-price" class="form-label">Price (₹) <span aria-hidden="true">*</span></label>
           <input id="product-price" name="listing[price]" value="<%= listing.price %>" type="number" min="0" step="0.01" class="form-control" <%= showFlavours ? 'disabled' : 'required' %>>
+          <div class="invalid-feedback">Please enter a valid price.</div>
         </div>
 
         <div class="new-product-field new-product-field-wide">
           <label for="product-description" class="form-label">Description <span aria-hidden="true">*</span></label>
           <textarea id="product-description" name="listing[description]" rows="4" class="form-control" required><%= listing.description %></textarea>
+          <div class="invalid-feedback">Please enter a product description.</div>
         </div>
 
         <div class="new-product-field new-product-field-wide">
-          <label for="product-image" class="form-label">Image URL or Image Path</label>
-          <input id="product-image" name="listing[image]" value="<%= listing.image %>" placeholder="/images/product.jpeg or image URL" type="text" class="form-control">
+          <label for="product-image" class="form-label">Image URL or Image Path <span aria-hidden="true">*</span></label>
+          <input id="product-image" name="listing[image]" value="<%= listing.image %>" placeholder="/images/product.jpeg or image URL" type="text" class="form-control" required>
+          <div class="invalid-feedback">Please provide a valid image.</div>
           <img id="edit-product-preview" src="<%= listing.image %>" class="edit-product-preview" alt="<%= listing.title %>" width="160" height="200">
         </div>
 
@@ -56,10 +60,12 @@
                 <div>
                   <label class="form-label" for="flavour-name-<%= index %>">Flavour</label>
                   <input id="flavour-name-<%= index %>" name="listing[flavourOptions][<%= index %>][name]" value="<%= option.name %>" type="text" class="form-control" placeholder="e.g. Mango" <%= showFlavours ? 'required' : 'disabled' %>>
+                  <div class="invalid-feedback">Please select a flavour.</div>
                 </div>
                 <div>
                   <label class="form-label" for="flavour-price-<%= index %>">Price (₹)</label>
                   <input id="flavour-price-<%= index %>" name="listing[flavourOptions][<%= index %>][price]" value="<%= option.price %>" type="number" min="0" step="0.01" class="form-control" placeholder="Enter price" <%= showFlavours ? 'required' : 'disabled' %>>
+                  <div class="invalid-feedback">Please enter a valid price.</div>
                 </div>
                 <button type="button" class="btn btn-outline-danger flavour-remove-option" aria-label="Remove flavour" <%= optionsToEdit.length === 1 ? 'disabled' : '' %>>&times;</button>
               </div>
@@ -69,7 +75,7 @@
           </div>
         </div>
 
-        <%- include('product-details-fields', { storePickup: listing.storePickup === true, nutrients: listing.Nutrients || '', bestBefore: listing.bestBefore || '', required: false }) %>
+        <%- include('product-details-fields', { storePickup: listing.storePickup === true, nutrients: listing.Nutrients || '', bestBefore: listing.bestBefore || '', required: true }) %>
       </div>
 
       <div class="new-product-form-actions edit-product-actions">
@@ -106,8 +112,16 @@
       const row = document.createElement("div");
       row.className = "flavour-option-row";
       row.innerHTML = `
-        <div><label class="form-label" for="flavour-name-${nextOption}">Flavour</label><input id="flavour-name-${nextOption}" name="listing[flavourOptions][${nextOption}][name]" type="text" class="form-control" placeholder="e.g. Mango" required></div>
-        <div><label class="form-label" for="flavour-price-${nextOption}">Price (₹)</label><input id="flavour-price-${nextOption}" name="listing[flavourOptions][${nextOption}][price]" type="number" min="0" step="0.01" class="form-control" placeholder="Enter price" required></div>
+        <div>
+          <label class="form-label" for="flavour-name-${nextOption}">Flavour</label>
+          <input id="flavour-name-${nextOption}" name="listing[flavourOptions][${nextOption}][name]" type="text" class="form-control" placeholder="e.g. Mango" required>
+          <div class="invalid-feedback">Please select a flavour.</div>
+        </div>
+        <div>
+          <label class="form-label" for="flavour-price-${nextOption}">Price (₹)</label>
+          <input id="flavour-price-${nextOption}" name="listing[flavourOptions][${nextOption}][price]" type="number" min="0" step="0.01" class="form-control" placeholder="Enter price" required>
+          <div class="invalid-feedback">Please enter a valid price.</div>
+        </div>
         <button type="button" class="btn btn-outline-danger flavour-remove-option" aria-label="Remove flavour">&times;</button>`;
       options.appendChild(row);
       nextOption += 1;

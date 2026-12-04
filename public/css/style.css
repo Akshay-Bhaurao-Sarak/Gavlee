@@ -1,6 +1,12 @@
-body{
-font-family:"Plus Jakarta Sans", sans-serif !important;
-background: #F5F1E6;
+html {
+    overscroll-behavior-y: none;
+    background-color: #000000;
+}
+
+body {
+    min-height: 100vh;
+    font-family: "Plus Jakarta Sans", sans-serif !important;
+    background: #F5F1E6;
 }
 /* Main navbar */
 .custom-navbar {
@@ -772,6 +778,10 @@ font-weight:400 !important;
 
 .listings-heading {
     padding: 1rem 0;
+}
+
+#products {
+    padding-bottom: 1.5rem;
 }
 
 .listing-detail-image {
