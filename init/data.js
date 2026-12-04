@@ -1,3 +1,5 @@
+// The seed script uses title as its lookup key. A renamed title is treated as a new product.
+// Image paths are relative to the public directory served by Express.
 const sampleListings = [
 {
     title:"COW MILK",

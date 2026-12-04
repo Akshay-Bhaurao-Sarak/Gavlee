@@ -1,0 +1,13 @@
+<fieldset class="checkout-choice-group product-fulfillment-options">
+  <legend>Fulfillment options</legend>
+  <label class="checkout-choice">
+    <input type="radio" name="listing[storePickup]" value="false" <%= storePickup ? '' : 'checked' %>>
+    <img src="/images/fulfillment-delivery.png" alt="" width="60" height="60">
+    <strong>Delivery only</strong>
+  </label>
+  <label class="checkout-choice">
+    <input type="radio" name="listing[storePickup]" value="true" <%= storePickup ? 'checked' : '' %>>
+    <img src="/images/fulfillment-pickup.png" alt="" width="60" height="60">
+    <strong>Store pickup</strong>
+  </label>
+</fieldset>

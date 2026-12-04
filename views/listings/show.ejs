@@ -24,7 +24,7 @@
 
     <br><br>
 
-    <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE">
+    <%# Express method-override routes this POST to the DELETE handler. %><form method="POST" action="/listings/<%= listing._id %>?_method=DELETE">
         <button type="submit">Delete</button>
     </form>
 
