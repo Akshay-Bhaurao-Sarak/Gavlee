@@ -1,0 +1,15 @@
+<div class="new-product-field-wide product-details-fields">
+  <%- include('fulfillment-options', { storePickup }) %>
+
+  <div class="product-nutrients-stack">
+    <label for="product-nutrients" class="form-label product-details-heading">Nutrients</label>
+    <div class="new-product-field">
+      <textarea id="product-nutrients" name="listing[Nutrients]" placeholder="e.g. Protein, calcium" rows="1" class="form-control product-nutrients-input" <%= required ? 'required' : '' %>><%= nutrients %></textarea>
+      <% if (required) { %>
+        <div class="valid-feedback">Naturally nourishing.</div>
+        <div class="invalid-feedback">Please enter nutritional details.</div>
+      <% } %>
+    </div>
+    <%- include('best-before-field', { value: bestBefore, required }) %>
+  </div>
+</div>

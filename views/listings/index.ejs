@@ -1,217 +1,210 @@
-<% layout("/layouts/boilerplate")%>
+<% layout("/layouts/boilerplate") %>
 <body>
-<section class="hero-carousel" id="heroCarousel" tabindex="0" aria-label="Featured Gavlee products">
-  <div class="hero-scene" id="heroScene" aria-live="polite">
-    <div class="hero-copy">
-      <p class="hero-eyebrow">FRESH FROM GAVLEE</p>
-      <h1 id="heroTitle">Farm fresh goodness, every day</h1>
-      <p id="heroDescription">Discover dairy favourites made with care and delivered with freshness.</p>
-    </div>
-    <img id="heroImage" src="/images/milk%20promo.png" alt="Fresh Gavlee milk">
-  </div>
-  <button class="hero-arrow hero-previous" type="button" aria-label="Previous featured product">&#10094;</button>
-  <button class="hero-arrow hero-next" type="button" aria-label="Next featured product">&#10095;</button>
-</section>
-
-<h3 class="listings-heading">All Products</h3>
-  <div id="products" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-  <% for(let listing of allListings) { %>
-  <%# Older listings may have flavour names only, or rely on defaults for specific products. %>
-  <% const savedFlavourOptions = (listing.flavourOptions || []).filter(option => option && option.name);
-     const legacyFlavours = (listing.flavours || []).filter(Boolean);
-     const defaultFlavourTitles = ["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"];
-     let cardFlavours = savedFlavourOptions.length ? savedFlavourOptions : legacyFlavours.map(name => ({ name, price: listing.price }));
-     if (!cardFlavours.length && listing.hasFlavours !== false && defaultFlavourTitles.includes(listing.title.trim().toUpperCase())) {
-       cardFlavours = ["Mango", "Strawberry", "Sweet Kesar", "Masala"].map(name => ({ name, price: listing.price }));
-     }
-  %>
-  <div class="col listing-column">
-  <div class="card listing-card">
-    <img src="<%=listing.image%>" class="card-img-top listing-card-img" alt="<%= listing.title %>">
-  <div class="card-body">         
-    <h5 class="card-title"><a href="/listings/<%= listing._id %>" class="text-decoration-none text-reset"><%= listing.title %></a></h5>
-    <p class="card-text"><%= listing.description %></p>
-  </div>
-  <ul class="list-group list-group-flush">
-    <li class="list-group-item"><%= listing.Nutrients %></li>
-    <% if (cardFlavours.length) { %>
-    <li class="list-group-item listing-flavour-price-row">
-      <label class="visually-hidden" for="flavour-select-<%= listing._id %>">Choose flavour</label>
-      <select id="flavour-select-<%= listing._id %>" class="form-select product-flavour-select" aria-label="Choose flavour">
-        <% cardFlavours.forEach((flavour, index) => { %>
-        <option value="<%= flavour.name %>" data-price="<%= flavour.price %>" <%= index === 0 ? 'selected' : '' %>><%= flavour.name %></option>
-        <% }) %>
-      </select>
-      <strong class="listing-flavour-price">₹<span class="product-flavour-price"><%= cardFlavours[0].price %></span></strong>
-    </li>
-    <% } else { %>
-    <li class="list-group-item">₹<%= listing.price %></li>
-    <% } %>
-  </ul>
-  <div class="card-body listing-card-actions">
-    <a href="/listings/<%= listing._id %>/edit" class="btn btn-info">Edit Product</a>
-    <button type="button" class="btn btn-success cart-add-button" data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
-    <div class="listing-quantity-picker" aria-label="Choose quantity">
-      <span>Quantity</span>
-      <div class="quantity-stepper">
-        <button type="button" class="quantity-decrease" aria-label="Decrease quantity" disabled>−</button>
-        <output class="quantity-value" aria-live="polite">0</output>
-        <button type="button" class="quantity-increase" aria-label="Increase quantity">+</button>
+  <section class="hero-carousel" id="heroCarousel" tabindex="0" aria-label="Featured Gavlee products">
+    <div class="hero-scene" id="heroScene" aria-live="polite">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">FRESH FROM GAVLEE</p>
+        <h1 id="heroTitle">Farm fresh goodness, every day</h1>
+        <p id="heroDescription">Discover dairy favourites made with care and delivered with freshness.</p>
       </div>
+      <img id="heroImage" src="/images/milk%20promo.png" alt="Fresh Gavlee milk">
     </div>
+    <button class="hero-arrow hero-previous" type="button" aria-label="Previous featured product">&#10094;</button>
+    <button class="hero-arrow hero-next" type="button" aria-label="Next featured product">&#10095;</button>
+  </section>
+
+  <h3 class="listings-heading">All Products</h3>
+  <div id="products" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+    <% for(let listing of allListings) { %>
+      <% const cardFlavours = listing.getFlavourOptions(); %>
+      <div class="col listing-column">
+        <div class="card listing-card">
+          <img src="<%=listing.image%>" class="card-img-top listing-card-img" alt="<%= listing.title %>">
+          <div class="card-body">
+            <h5 class="card-title"><a href="/listings/<%= listing._id %>" class="text-decoration-none text-reset"><%= listing.title %></a></h5>
+            <p class="card-text"><%= listing.description %></p>
+          </div>
+          <ul class="list-group list-group-flush">
+            <li class="list-group-item"><%= listing.Nutrients %></li>
+            <% if (cardFlavours.length) { %>
+              <li class="list-group-item listing-flavour-price-row">
+                <label class="visually-hidden" for="flavour-select-<%= listing._id %>">Choose flavour</label>
+                <select id="flavour-select-<%= listing._id %>" class="form-select product-flavour-select" aria-label="Choose flavour">
+                  <% cardFlavours.forEach((flavour, index) => { %>
+                    <option value="<%= flavour.name %>" data-price="<%= flavour.price %>" <%= index === 0 ? 'selected' : '' %>><%= flavour.name %></option>
+                  <% }) %>
+                </select>
+                <strong class="listing-flavour-price">₹<span class="product-flavour-price"><%= cardFlavours[0].price %></span></strong>
+              </li>
+            <% } else { %>
+              <li class="list-group-item">₹<%= listing.price %></li>
+            <% } %>
+            <% if (listing.bestBefore) { %>
+              <li class="list-group-item"><strong>Use within</strong> <%= listing.bestBefore %></li>
+            <% } %>
+          </ul>
+          <div class="card-body listing-card-actions">
+            <a href="/listings/<%= listing._id %>/edit" class="btn btn-info">Edit Product</a>
+            <button type="button" class="btn btn-success cart-add-button" data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
+            <div class="listing-quantity-picker" aria-label="Choose quantity">
+              <span>Quantity</span>
+              <div class="quantity-stepper">
+                <button type="button" class="quantity-decrease" aria-label="Decrease quantity" disabled>−</button>
+                <output class="quantity-value" aria-live="polite">0</output>
+                <button type="button" class="quantity-increase" aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    <% } %>
   </div>
-</div>
-</div>
-<% } %>
-</div>
-<script>
-  (() => {
-    // Update the initial hero markup above when changing the first slide.
-    const slides = [
-      {
-        image: "/images/milk%20promo.png",
-        alt: "Fresh Gavlee cow milk",
-        title: "Farm fresh goodness, every day",
-        description: "Discover dairy favourites made with care and delivered with freshness."
-      },
-      {
-        image: "/images/ghee%20promo.png",
-        alt: "Gavlee pure cow ghee",
-        title: "Bring home the richness of pure ghee",
-        description: "Aromatic, golden and made for the meals you love."
-      },
-      {
-        image: "/images/hero%20promo.png",
-        alt: "Gavlee creamy ice cream",
-        title: "A little delight in every scoop",
-        description: "Explore creamy treats and other Gavlee favourites."
-      }
-    ];
-    const scene = document.getElementById("heroScene");
-    const image = document.getElementById("heroImage");
-    const title = document.getElementById("heroTitle");
-    const description = document.getElementById("heroDescription");
-    let current = 0;
-    let timer;
-    let transitioning = false;
-
-    function showSlide(index, direction) {
-      if (transitioning || index === current) return;
-      transitioning = true;
-      scene.classList.add("is-transitioning", direction > 0 ? "from-next" : "from-previous");
-      window.setTimeout(() => {
-        current = (index + slides.length) % slides.length;
-        image.src = slides[current].image;
-        image.alt = slides[current].alt;
-        title.textContent = slides[current].title;
-        description.textContent = slides[current].description;
-        scene.classList.remove("is-transitioning", "from-next", "from-previous");
-        transitioning = false;
-      }, 240);
-      resetTimer();
-    }
-
-    function nextSlide() { showSlide((current + 1) % slides.length, 1); }
-    function previousSlide() { showSlide((current - 1 + slides.length) % slides.length, -1); }
-    function resetTimer() {
-      window.clearInterval(timer);
-      timer = window.setInterval(nextSlide, 6000);
-    }
-
-    document.querySelector(".hero-next").addEventListener("click", nextSlide);
-    document.querySelector(".hero-previous").addEventListener("click", previousSlide);
-    document.getElementById("heroCarousel").addEventListener("click", event => {
-      if (event.target.closest("button, a")) return;
-      const bounds = event.currentTarget.getBoundingClientRect();
-      if (event.clientX >= bounds.left + bounds.width / 2) nextSlide();
-      else previousSlide();
-    });
-    document.getElementById("heroCarousel").addEventListener("keydown", event => {
-      if (event.key === "ArrowRight") nextSlide();
-      if (event.key === "ArrowLeft") previousSlide();
-    });
-    resetTimer();
-  })();
-</script>
-<script>
-  document.querySelectorAll(".product-flavour-select").forEach(select => {
-    select.addEventListener("change", () => {
-      const selectedOption = select.selectedOptions[0];
-      const price = select.closest(".listing-flavour-price-row").querySelector(".product-flavour-price");
-      price.textContent = selectedOption.dataset.price;
-    });
-  });
-</script>
-<script>
-  (() => {
-    const cartKey = "gavleeCart";
-    const readCart = () => { try { return JSON.parse(localStorage.getItem(cartKey) || "[]"); } catch { return []; } };
-    const badge = document.querySelector(".navbar-cart-count");
-    const products = Array.from(document.querySelectorAll(".cart-add-button"), button => {
-      const card = button.closest(".listing-card");
-      return {
-        button,
-        select: card.querySelector(".product-flavour-select"),
-        output: card.querySelector(".quantity-value"),
-        decrease: card.querySelector(".quantity-decrease"),
-        increase: card.querySelector(".quantity-increase")
-      };
-    });
-    // Keep different flavours of the same product on separate cart lines.
-    const matchesSelection = (entry, id, flavour) => entry.id === id && (entry.flavour || "") === flavour;
-    const quantityOf = item => Math.max(0, Number(item?.quantity) || 0);
-
-    // Use the saved cart to keep the product controls and navbar count in sync.
-    const syncCart = () => {
-      const cart = readCart();
-      const count = cart.reduce((sum, item) => sum + quantityOf(item), 0);
-      if (badge) { badge.textContent = count; badge.hidden = count === 0; }
-      products.forEach(({ button, select, output, decrease }) => {
-        const item = cart.find(entry => matchesSelection(entry, button.dataset.id, select?.value || ""));
-        const quantity = quantityOf(item);
-        output.textContent = quantity;
-        decrease.disabled = quantity === 0;
-        button.textContent = quantity > 0 ? "Added product" : "Add to cart";
-        button.disabled = quantity > 0;
-      });
-    };
-
-    products.forEach(({ button, select, decrease, increase }) => {
-      const updateQuantity = (change, onlyIfMissing = false) => {
-        const { id, title, image } = button.dataset;
-        const option = select?.selectedOptions[0];
-        const flavour = option?.value || "";
-        const cart = readCart();
-        const index = cart.findIndex(entry => matchesSelection(entry, id, flavour));
-        const current = quantityOf(cart[index]);
-        const quantity = Math.max(0, current + change);
-        if (quantity === current || (onlyIfMissing && current > 0)) return;
-
-        if (quantity === 0) {
-          cart.splice(index, 1);
-        } else if (index >= 0) {
-          cart[index].quantity = quantity;
-        } else {
-          const price = Number(option?.dataset.price ?? button.dataset.price);
-          if (!Number.isFinite(price) || price < 0) return;
-          cart.push({ id, title, image, flavour, price, quantity });
+  <script>
+    (() => {
+      // Update the initial hero markup above when changing the first slide.
+      const slides = [
+        {
+          image: "/images/milk%20promo.png",
+          alt: "Fresh Gavlee cow milk",
+          title: "Farm fresh goodness, every day",
+          description: "Discover dairy favourites made with care and delivered with freshness."
+        },
+        {
+          image: "/images/ghee%20promo.png",
+          alt: "Gavlee pure cow ghee",
+          title: "Bring home the richness of pure ghee",
+          description: "Aromatic, golden and made for the meals you love."
+        },
+        {
+          image: "/images/hero%20promo.png",
+          alt: "Gavlee creamy ice cream",
+          title: "A little delight in every scoop",
+          description: "Explore creamy treats and other Gavlee favourites."
         }
+      ];
+      const scene = document.getElementById("heroScene");
+      const image = document.getElementById("heroImage");
+      const title = document.getElementById("heroTitle");
+      const description = document.getElementById("heroDescription");
+      let current = 0;
+      let timer;
+      let transitioning = false;
 
-        localStorage.setItem(cartKey, JSON.stringify(cart));
-        syncCart();
+      function showSlide(index, direction) {
+        if (transitioning || index === current) return;
+        transitioning = true;
+        scene.classList.add("is-transitioning", direction > 0 ? "from-next" : "from-previous");
+        window.setTimeout(() => {
+          current = (index + slides.length) % slides.length;
+          image.src = slides[current].image;
+          image.alt = slides[current].alt;
+          title.textContent = slides[current].title;
+          description.textContent = slides[current].description;
+          scene.classList.remove("is-transitioning", "from-next", "from-previous");
+          transitioning = false;
+        }, 240);
+        resetTimer();
+      }
+
+      function nextSlide() { showSlide((current + 1) % slides.length, 1); }
+      function previousSlide() { showSlide((current - 1 + slides.length) % slides.length, -1); }
+      function resetTimer() {
+        window.clearInterval(timer);
+        timer = window.setInterval(nextSlide, 6000);
+      }
+
+      document.querySelector(".hero-next").addEventListener("click", nextSlide);
+      document.querySelector(".hero-previous").addEventListener("click", previousSlide);
+      document.getElementById("heroCarousel").addEventListener("click", event => {
+        if (event.target.closest("button, a")) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX >= bounds.left + bounds.width / 2) nextSlide();
+        else previousSlide();
+      });
+      document.getElementById("heroCarousel").addEventListener("keydown", event => {
+        if (event.key === "ArrowRight") nextSlide();
+        if (event.key === "ArrowLeft") previousSlide();
+      });
+      resetTimer();
+    })();
+  </script>
+  <script>
+    document.querySelectorAll(".product-flavour-select").forEach(select => {
+      select.addEventListener("change", () => {
+        const selectedOption = select.selectedOptions[0];
+        const price = select.closest(".listing-flavour-price-row").querySelector(".product-flavour-price");
+        price.textContent = selectedOption.dataset.price;
+      });
+    });
+  </script>
+  <script>
+    (() => {
+      const cartKey = "gavleeCart";
+      const readCart = () => { try { return JSON.parse(localStorage.getItem(cartKey) || "[]"); } catch { return []; } };
+      const badge = document.querySelector(".navbar-cart-count");
+      const products = Array.from(document.querySelectorAll(".cart-add-button"), button => {
+        const card = button.closest(".listing-card");
+        return {
+          button,
+          select: card.querySelector(".product-flavour-select"),
+          output: card.querySelector(".quantity-value"),
+          decrease: card.querySelector(".quantity-decrease"),
+          increase: card.querySelector(".quantity-increase")
+        };
+      });
+      // Keep different flavours of the same product on separate cart lines.
+      const matchesSelection = (entry, id, flavour) => entry.id === id && (entry.flavour || "") === flavour;
+      const quantityOf = item => Math.max(0, Number(item?.quantity) || 0);
+
+      // Use the saved cart to keep the product controls and navbar count in sync.
+      const syncCart = () => {
+        const cart = readCart();
+        const count = cart.reduce((sum, item) => sum + quantityOf(item), 0);
+        if (badge) { badge.textContent = count; badge.hidden = count === 0; }
+        products.forEach(({ button, select, output, decrease }) => {
+          const item = cart.find(entry => matchesSelection(entry, button.dataset.id, select?.value || ""));
+          const quantity = quantityOf(item);
+          output.textContent = quantity;
+          decrease.disabled = quantity === 0;
+          button.textContent = quantity > 0 ? "Added product" : "Add to cart";
+          button.disabled = quantity > 0;
+        });
       };
-      select?.addEventListener("change", syncCart);
-      button.addEventListener("click", () => updateQuantity(1, true));
-      increase.addEventListener("click", () => updateQuantity(1));
-      decrease.addEventListener("click", () => updateQuantity(-1));
-    });
-    window.addEventListener("pageshow", syncCart);
-    window.addEventListener("storage", event => {
-      if (event.key === cartKey || event.key === null) syncCart();
-    });
-    syncCart();
-  })();
-</script>
+
+      products.forEach(({ button, select, decrease, increase }) => {
+        const updateQuantity = (change, onlyIfMissing = false) => {
+          const { id, title, image } = button.dataset;
+          const option = select?.selectedOptions[0];
+          const flavour = option?.value || "";
+          const cart = readCart();
+          const index = cart.findIndex(entry => matchesSelection(entry, id, flavour));
+          const current = quantityOf(cart[index]);
+          const quantity = Math.max(0, current + change);
+          if (quantity === current || (onlyIfMissing && current > 0)) return;
+
+          if (quantity === 0) {
+            cart.splice(index, 1);
+          } else if (index >= 0) {
+            cart[index].quantity = quantity;
+          } else {
+            const price = Number(option?.dataset.price ?? button.dataset.price);
+            if (!Number.isFinite(price) || price < 0) return;
+            cart.push({ id, title, image, flavour, price, quantity });
+          }
+
+          localStorage.setItem(cartKey, JSON.stringify(cart));
+          syncCart();
+        };
+        select?.addEventListener("change", syncCart);
+        button.addEventListener("click", () => updateQuantity(1, true));
+        increase.addEventListener("click", () => updateQuantity(1));
+        decrease.addEventListener("click", () => updateQuantity(-1));
+      });
+      window.addEventListener("pageshow", syncCart);
+      window.addEventListener("storage", event => {
+        if (event.key === cartKey || event.key === null) syncCart();
+      });
+      syncCart();
+    })();
+  </script>
 </body>
-
-

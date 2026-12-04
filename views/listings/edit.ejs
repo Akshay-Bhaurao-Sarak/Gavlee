@@ -1,100 +1,88 @@
 <% layout("/layouts/boilerplate") %>
-<%# Populate the editor for listings saved before per-flavour prices were added. %>
-<%
-  const legacyTitles = ["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"];
-  const titleHasLegacyFlavours = legacyTitles.includes(listing.title.trim().toUpperCase());
-  const savedOptions = (listing.flavourOptions || []).filter(option => option && option.name);
-  const oldFlavours = (listing.flavours || []).filter(Boolean);
-  const showFlavours = listing.hasFlavours === true || savedOptions.length > 0 ||
-    (listing.hasFlavours == null && (oldFlavours.length > 0 || titleHasLegacyFlavours));
-  let optionsToEdit = savedOptions.length
-    ? savedOptions
-    : oldFlavours.map(name => ({ name, price: listing.price }));
-  if (!optionsToEdit.length && showFlavours && titleHasLegacyFlavours) {
-    optionsToEdit = ["Mango", "Strawberry", "Sweet Kesar", "Masala"].map(name => ({ name, price: listing.price }));
-  }
-  if (!optionsToEdit.length) optionsToEdit = [{ name: "", price: "" }];
-%>
 
-<main class="edit-listing-page">
-  <header class="edit-listing-heading">
+<main class="new-product-page">
+  <header class="new-product-heading">
     <p class="new-product-eyebrow">GAVLEE • PRODUCT COLLECTION</p>
     <h1>Edit Product</h1>
-    <p>Make changes directly on the product card.</p>
+    <p>Update your product details and save your changes.</p>
   </header>
 
-  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-    <div class="col listing-column">
-      <form method="POST" action="/listings/<%= listing._id %>?_method=PUT" class="card listing-card edit-listing-card">
-        <img id="edit-product-preview" src="<%= listing.image %>" class="card-img-top listing-card-img" alt="<%= listing.title %>">
-
-        <div class="card-body edit-listing-image-field">
-          <label for="product-image" class="form-label">Product image</label>
-          <input id="product-image" name="listing[image]" value="<%= listing.image %>" placeholder="/images/product.jpeg or image URL" type="text" class="form-control edit-card-control">
-        </div>
-
-        <div class="card-body edit-listing-main-fields">
-          <label for="product-title" class="visually-hidden">Product name</label>
-          <input id="product-title" name="listing[title]" value="<%= listing.title %>" type="text" class="form-control edit-card-title" required>
-          <label for="product-description" class="visually-hidden">Product description</label>
-          <textarea id="product-description" name="listing[description]" rows="4" class="form-control edit-card-control" required><%= listing.description %></textarea>
-        </div>
-
-        <ul class="list-group list-group-flush edit-listing-fields">
-          <li class="list-group-item">
-            <%- include('fulfillment-options', { storePickup: listing.storePickup === true }) %>
-          </li>
-
-          <li class="list-group-item">
-            <label for="product-nutrients" class="form-label">Nutrients</label>
-            <input id="product-nutrients" name="listing[Nutrients]" value="<%= listing.Nutrients %>" placeholder="e.g. Protein, calcium" type="text" class="form-control edit-card-control">
-          </li>
-          <li id="product-base-price-field" class="list-group-item" <%= showFlavours ? 'hidden' : '' %>>
-            <label for="product-price" class="form-label">Price (₹)</label>
-            <div class="input-group">
-              <span class="input-group-text">₹</span>
-              <input id="product-price" name="listing[price]" value="<%= listing.price %>" type="number" min="0" step="0.01" class="form-control edit-card-control" <%= showFlavours ? 'disabled' : 'required' %>>
-            </div>
-          </li>
-          <li class="list-group-item">
-            <div class="form-check edit-flavour-toggle">
-              <input id="has-flavours" type="checkbox" class="form-check-input" aria-controls="product-flavours-field" <%= showFlavours ? 'checked' : '' %>>
-              <label for="has-flavours" class="form-check-label">This product has flavours</label>
-            </div>
-            <input id="has-flavours-value" type="hidden" name="listing[hasFlavours]" value="<%= showFlavours ? 'true' : 'false' %>">
-            <div id="product-flavours-field" class="edit-flavours-field" <%= showFlavours ? '' : 'hidden' %>>
-              <p class="form-label">Flavour and price options</p>
-              <div id="flavour-options" class="flavour-options-editor">
-                <% optionsToEdit.forEach((option, index) => { %>
-                <div class="flavour-option-row">
-                  <div>
-                    <label class="form-label" for="flavour-name-<%= index %>">Flavour</label>
-                    <input id="flavour-name-<%= index %>" name="listing[flavourOptions][<%= index %>][name]" value="<%= option.name %>" type="text" class="form-control edit-card-control" placeholder="e.g. Mango" <%= showFlavours ? 'required' : 'disabled' %>>
-                  </div>
-                  <div>
-                    <label class="form-label" for="flavour-price-<%= index %>">Price (₹)</label>
-                    <input id="flavour-price-<%= index %>" name="listing[flavourOptions][<%= index %>][price]" value="<%= option.price %>" type="number" min="0" step="0.01" class="form-control edit-card-control" placeholder="Enter price" <%= showFlavours ? 'required' : 'disabled' %>>
-                  </div>
-                  <button type="button" class="btn btn-outline-danger flavour-remove-option" aria-label="Remove flavour" <%= optionsToEdit.length === 1 ? 'disabled' : '' %>>&times;</button>
-                </div>
-                <% }) %>
-              </div>
-              <button id="add-flavour-option" type="button" class="btn btn-outline-secondary btn-sm flavour-add-option"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add another flavour</button>
-            </div>
-          </li>
-        </ul>
-
-        <div class="card-body listing-card-actions edit-listing-actions">
-          <button type="submit" class="btn btn-info">Save changes</button>
-          <button type="submit" form="delete-listing-form" class="btn edit-listing-delete">Delete</button>
-          <a href="/listings" class="btn btn-success">Cancel</a>
-        </div>
-      </form>
+  <section class="new-product-card" aria-labelledby="editProductFormTitle">
+    <div class="new-product-card-heading">
+      <img class="new-product-mark" src="/logo.png" alt="Gavlee logo">
+      <div>
+        <h2 id="editProductFormTitle">Product details</h2>
+        <p>Fields marked with <span aria-hidden="true">*</span> are required.</p>
+      </div>
     </div>
-  </div>
+
+    <form method="POST" action="/listings/<%= listing._id %>?_method=PUT" class="new-product-form">
+      <div class="new-product-fields">
+        <div class="new-product-field">
+          <label for="product-title" class="form-label">Product name <span aria-hidden="true">*</span></label>
+          <input id="product-title" name="listing[title]" value="<%= listing.title %>" type="text" class="form-control" required>
+        </div>
+
+        <% const flavourOptions = listing.getFlavourOptions(); %>
+        <% const showFlavours = listing.hasFlavours === true || flavourOptions.length > 0; %>
+        <div id="product-base-price-field" class="new-product-field" <%= showFlavours ? 'hidden' : '' %>>
+          <label for="product-price" class="form-label">Price (₹) <span aria-hidden="true">*</span></label>
+          <input id="product-price" name="listing[price]" value="<%= listing.price %>" type="number" min="0" step="0.01" class="form-control" <%= showFlavours ? 'disabled' : 'required' %>>
+        </div>
+
+        <div class="new-product-field new-product-field-wide">
+          <label for="product-description" class="form-label">Description <span aria-hidden="true">*</span></label>
+          <textarea id="product-description" name="listing[description]" rows="4" class="form-control" required><%= listing.description %></textarea>
+        </div>
+
+        <div class="new-product-field new-product-field-wide">
+          <label for="product-image" class="form-label">Image URL or Image Path</label>
+          <input id="product-image" name="listing[image]" value="<%= listing.image %>" placeholder="/images/product.jpeg or image URL" type="text" class="form-control">
+          <img id="edit-product-preview" src="<%= listing.image %>" class="edit-product-preview" alt="<%= listing.title %>" width="160" height="200">
+        </div>
+
+        <div class="new-product-field new-product-field-wide">
+          <div class="form-check new-product-flavour-toggle">
+            <input id="has-flavours" type="checkbox" class="form-check-input" aria-controls="product-flavours-field" <%= showFlavours ? 'checked' : '' %>>
+            <label for="has-flavours" class="form-check-label">This product has flavours</label>
+          </div>
+          <input id="has-flavours-value" type="hidden" name="listing[hasFlavours]" value="<%= showFlavours ? 'true' : 'false' %>">
+          <div id="product-flavours-field" class="new-product-flavours-field" <%= showFlavours ? '' : 'hidden' %>>
+            <p class="form-label">Flavour and price options</p>
+            <div id="flavour-options" class="flavour-options-editor">
+              <% const optionsToEdit = flavourOptions.length ? flavourOptions : [{ name: "", price: "" }]; %>
+              <% optionsToEdit.forEach((option, index) => { %>
+              <div class="flavour-option-row">
+                <div>
+                  <label class="form-label" for="flavour-name-<%= index %>">Flavour</label>
+                  <input id="flavour-name-<%= index %>" name="listing[flavourOptions][<%= index %>][name]" value="<%= option.name %>" type="text" class="form-control" placeholder="e.g. Mango" <%= showFlavours ? 'required' : 'disabled' %>>
+                </div>
+                <div>
+                  <label class="form-label" for="flavour-price-<%= index %>">Price (₹)</label>
+                  <input id="flavour-price-<%= index %>" name="listing[flavourOptions][<%= index %>][price]" value="<%= option.price %>" type="number" min="0" step="0.01" class="form-control" placeholder="Enter price" <%= showFlavours ? 'required' : 'disabled' %>>
+                </div>
+                <button type="button" class="btn btn-outline-danger flavour-remove-option" aria-label="Remove flavour" <%= optionsToEdit.length === 1 ? 'disabled' : '' %>>&times;</button>
+              </div>
+              <% }) %>
+            </div>
+            <button id="add-flavour-option" type="button" class="btn btn-outline-secondary btn-sm flavour-add-option"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add another flavour</button>
+          </div>
+        </div>
+
+        <%- include('product-details-fields', { storePickup: listing.storePickup === true, nutrients: listing.Nutrients || '', bestBefore: listing.bestBefore || '', required: false }) %>
+      </div>
+
+      <div class="new-product-form-actions edit-product-actions">
+        <button type="submit" class="btn new-product-submit">Save changes</button>
+        <a href="/listings" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" form="delete-listing-form" class="btn btn-outline-danger">Delete</button>
+      </div>
+    </form>
+  </section>
 </main>
 
-<%# Keep the delete form separate from the edit form. The Delete button targets this ID. %><form id="delete-listing-form" method="POST" action="/listings/<%= listing._id %>?_method=DELETE"></form>
+<%# Keep the delete form separate from the edit form. The Delete button targets this ID. %>
+<form id="delete-listing-form" method="POST" action="/listings/<%= listing._id %>?_method=DELETE"></form>
 
 <script>
   (() => {
@@ -118,8 +106,8 @@
       const row = document.createElement("div");
       row.className = "flavour-option-row";
       row.innerHTML = `
-        <div><label class="form-label" for="flavour-name-${nextOption}">Flavour</label><input id="flavour-name-${nextOption}" name="listing[flavourOptions][${nextOption}][name]" type="text" class="form-control edit-card-control" placeholder="e.g. Mango" required></div>
-        <div><label class="form-label" for="flavour-price-${nextOption}">Price (₹)</label><input id="flavour-price-${nextOption}" name="listing[flavourOptions][${nextOption}][price]" type="number" min="0" step="0.01" class="form-control edit-card-control" placeholder="Enter price" required></div>
+        <div><label class="form-label" for="flavour-name-${nextOption}">Flavour</label><input id="flavour-name-${nextOption}" name="listing[flavourOptions][${nextOption}][name]" type="text" class="form-control" placeholder="e.g. Mango" required></div>
+        <div><label class="form-label" for="flavour-price-${nextOption}">Price (₹)</label><input id="flavour-price-${nextOption}" name="listing[flavourOptions][${nextOption}][price]" type="number" min="0" step="0.01" class="form-control" placeholder="Enter price" required></div>
         <button type="button" class="btn btn-outline-danger flavour-remove-option" aria-label="Remove flavour">&times;</button>`;
       options.appendChild(row);
       nextOption += 1;
