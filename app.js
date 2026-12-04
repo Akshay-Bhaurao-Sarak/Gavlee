@@ -322,6 +322,15 @@ async function startServer() {
         return;
     }
 
+    if (!production && process.env.MONGODB_URI?.trim().startsWith("mongodb+srv://")) {
+        const syncGavlee = require("./init/sync-listings-to-atlas.js");
+        const scheduleSync = async () => {
+            await syncGavlee();
+            setTimeout(scheduleSync, 30_000).unref();
+        };
+        void scheduleSync();
+    }
+
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server is listening to port ${PORT}`);
     });
