@@ -2,11 +2,13 @@ const mongoose = require("mongoose");
 
 const orderSchema = new mongoose.Schema({
     reference: { type: String, required: true, unique: true },
+    // Store the item details as they were at checkout so catalog edits preserve order history.
     items: [{
         listing: { type: mongoose.Schema.Types.ObjectId, ref: "Listing", required: true },
         title: { type: String, required: true },
         image: String,
         flavour: String,
+        fulfillment: { type: String, enum: ["delivery", "pickup"] },
         quantity: { type: Number, min: 1, required: true },
         unitPrice: { type: Number, min: 0, required: true },
     }],
@@ -15,7 +17,7 @@ const orderSchema = new mongoose.Schema({
         phone: { type: String, default: "" },
         email: String,
     },
-    fulfillment: { type: String, enum: ["delivery", "pickup"], required: true },
+    fulfillment: { type: String, enum: ["delivery", "pickup", "mixed"], required: true },
     address: { type: String, default: "" },
     paymentMethod: { type: String, enum: ["cod", "pay-at-store", "online"], required: true },
     subtotal: { type: Number, required: true },
@@ -24,6 +26,7 @@ const orderSchema = new mongoose.Schema({
     total: { type: Number, required: true },
     status: { type: String, default: "placed" },
     razorpayOrderId: String,
+    // Each captured payment can belong to one order. The field is optional for offline payments.
     razorpayPaymentId: { type: String, unique: true, sparse: true },
 }, { timestamps: true });
 

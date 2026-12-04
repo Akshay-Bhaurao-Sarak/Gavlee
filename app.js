@@ -16,6 +16,7 @@ let mongoConnection;
 const production = process.env.NODE_ENV === "production";
 
 async function connectToDatabase() {
+    // Prefer the full connection URI, with an Atlas password as a deployment fallback.
     let uri = process.env.MONGODB_URI?.trim();
     const atlasPassword = process.env.MONGODB_PASSWORD;
     if (!uri && atlasPassword) {
@@ -29,6 +30,7 @@ async function connectToDatabase() {
         throw new Error("Set MONGODB_URI or MONGODB_PASSWORD to connect to MongoDB Atlas.");
     }
 
+    // Share the connection attempt across requests and clear it on failure so a later request can retry.
     mongoConnection ??= mongoose.connect(uri || "mongodb://127.0.0.1:27017/gavlee", {
         dbName: "gavlee",
         serverSelectionTimeoutMS: 5000,
@@ -53,6 +55,7 @@ async function requireDatabase(req, res, next) {
 
 function parseFlavourOptions(options) {
     if (!options) return [];
+    // Form submissions can contain a single flavour option or multiple rows.
     const entries = Array.isArray(options) ? options : [options];
     return entries
         .map(option => ({
@@ -64,8 +67,9 @@ function parseFlavourOptions(options) {
 
 app.set("view engine","ejs");
 app.set("views",path.join(__dirname,"views"));
+// Parse bracketed product form fields into nested objects for listing and flavour options.
 app.use(express.urlencoded({extended:true, limit: "4mb"}));
-// Keep the raw body available for Razorpay's webhook signature verification.
+// Register this before the JSON parser because Razorpay signs the original request bytes.
 app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), async (req, res, next) => {
     try {
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -83,6 +87,7 @@ app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1
                 await connectToDatabase();
                 const order = await Order.findOne({ razorpayOrderId: payment.order_id, paymentMethod: "online" });
                 if (order && payment.amount === Math.round(order.total * 100) && payment.currency === "INR") {
+                    // The checkout callback may confirm the same order concurrently.
                     if (order.status === "pending") {
                         const updated = await Order.findOneAndUpdate(
                             { _id: order._id, status: "pending", razorpayPaymentId: null },
@@ -102,17 +107,30 @@ app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1
     } catch (error) { next(error); }
 });
 app.use(express.json({ limit: "3mb" }));
+// Product forms submit POST and use this query parameter to request PUT or DELETE.
 app.use(methodOverride("_method"));
 app.engine('ejs',ejsMate);
+// Paths such as /images/milk.jpeg map to files under public/.
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/health", (req, res) => {
     const connected = mongoose.connection.readyState === 1;
     res.status(connected ? 200 : 503).json({ status: connected ? "ok" : "database unavailable" });
 });
+// Only routes that need persisted listings or orders wait for MongoDB.
 app.use(["/listings", "/orders"], requireDatabase);
 
 app.get("/",(req,res)=> res.render("listings/home.ejs"));
 app.get("/cart",(req,res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
+// Check the current catalog so an old cart still shows the right pickup options.
+app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) => {
+    try {
+        const { ids } = req.body || {};
+        if (!Array.isArray(ids)) return res.sendStatus(400);
+        const validIds = ids.filter(id => typeof id === "string" && mongoose.isObjectIdOrHexString(id));
+        const listings = await Listing.find({ _id: { $in: validIds }, storePickup: true }).select("_id").lean();
+        res.json(listings.map(listing => String(listing._id)));
+    } catch (error) { next(error); }
+});
 app.post("/cart/address", async (req,res,next) => {
     try {
         const address = String(req.body.address || "").trim().slice(0, 500);
@@ -122,49 +140,61 @@ app.post("/cart/address", async (req,res,next) => {
 });
 app.post("/orders", async (req, res, next) => {
     try {
-        const { items, fulfillment, paymentMethod, address } = req.body || {};
+        const { items, fulfillment: defaultFulfillment, paymentMethod, address } = req.body || {};
         if (!Array.isArray(items) || !items.length || items.length > 50) return res.status(400).json({ error: "Your cart is empty or too large." });
-        if (!['delivery', 'pickup'].includes(fulfillment)) return res.status(400).json({ error: "Choose delivery or store pickup." });
-        if (fulfillment === "delivery" && !["cod", "online"].includes(paymentMethod)) return res.status(400).json({ error: "Choose a payment method." });
-        if (fulfillment === "pickup" && !["pay-at-store", "online"].includes(paymentMethod)) return res.status(400).json({ error: "Choose a payment method." });
         const customerName = "Gavlee customer";
         const customerPhone = "";
         const customerEmail = "";
         const deliveryAddress = String(address || "").trim().slice(0, 500);
-        if (fulfillment === "delivery" && deliveryAddress.length < 8) return res.status(400).json({ error: "Enter a complete delivery address." });
 
+        // Recalculate item prices from the catalog because the cart is stored in the browser.
         let subtotal = 0;
         let gst = 0;
         const orderItems = [];
         for (const item of items) {
+            // Older carts sent one fulfillment choice for the whole order.
+            const itemFulfillment = item?.fulfillment ?? defaultFulfillment;
+            if (!item || !["delivery", "pickup"].includes(itemFulfillment)) return res.status(400).json({ error: "Choose delivery or store pickup for each item." });
             const quantity = Number(item.quantity);
             if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return res.status(400).json({ error: "Check the quantity for each item." });
             const listing = await Listing.findById(item.id);
             if (!listing) return res.status(400).json({ error: "A product in your cart is no longer available." });
+            if (itemFulfillment === "pickup" && listing.storePickup !== true) return res.status(400).json({ error: `${listing.title} is available for delivery only.` });
             const flavour = String(item.flavour || "").trim().slice(0, 80);
             let unitPrice = Number(listing.price);
             if (flavour) {
                 const option = (listing.flavourOptions || []).find(entry => entry.name === flavour);
                 if (option) unitPrice = Number(option.price);
+                // Older listings can store flavour names without individual prices.
                 else if ((listing.flavours || []).includes(flavour)) unitPrice = Number(listing.price);
                 else if (["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"].includes(String(listing.title).trim().toUpperCase()) && ["Mango", "Strawberry", "Sweet Kesar", "Masala"].includes(flavour)) unitPrice = Number(listing.price);
                 else return res.status(400).json({ error: "A selected product option is no longer available." });
             }
             if (!Number.isFinite(unitPrice) || unitPrice < 0) return res.status(400).json({ error: "A product has an invalid price." });
             subtotal += unitPrice * quantity;
+            // Round GST per item line to match the estimate shown in the cart.
             gst += Math.round(unitPrice * quantity * 0.18 * 100) / 100;
-            orderItems.push({ listing: listing._id, title: listing.title, image: listing.image, flavour, quantity, unitPrice });
+            orderItems.push({ listing: listing._id, title: listing.title, image: listing.image, flavour, quantity, unitPrice, fulfillment: itemFulfillment });
         }
         subtotal = Math.round(subtotal * 100) / 100;
         gst = Math.round(gst * 100) / 100;
-        const shipping = fulfillment === "delivery" ? DELIVERY_FEE : 0;
+        // Any delivery item means the order needs an address and one delivery fee.
+        const hasDelivery = orderItems.some(item => item.fulfillment === "delivery");
+        const hasPickup = orderItems.some(item => item.fulfillment === "pickup");
+        const fulfillment = hasDelivery && hasPickup ? "mixed" : hasDelivery ? "delivery" : "pickup";
+        const paymentMethods = hasDelivery ? ["cod", "online"] : ["pay-at-store", "online"];
+        if (!paymentMethods.includes(paymentMethod)) return res.status(400).json({ error: "Choose a payment method." });
+        if (hasDelivery && deliveryAddress.length < 8) return res.status(400).json({ error: "Enter a complete delivery address." });
+        const shipping = hasDelivery ? DELIVERY_FEE : 0;
         let reference;
         let order;
+        // Retry if the generated reference collides with an existing order.
         for (let attempt = 0; attempt < 3; attempt++) {
             reference = `REF${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
             try {
                 const total = Math.round((subtotal + gst + shipping) * 100) / 100;
-                const orderData = { reference, items: orderItems, customer: { name: customerName || "Gavlee customer", phone: customerPhone, email: customerEmail }, fulfillment, address: fulfillment === "delivery" ? deliveryAddress : "", paymentMethod, subtotal, gst, shipping, total, status: paymentMethod === "online" ? "pending" : "placed" };
+                const orderData = { reference, items: orderItems, customer: { name: customerName || "Gavlee customer", phone: customerPhone, email: customerEmail }, fulfillment, address: hasDelivery ? deliveryAddress : "", paymentMethod, subtotal, gst, shipping, total, status: paymentMethod === "online" ? "pending" : "placed" };
+                // Save online orders as pending until Razorpay confirms the payment.
                 if (paymentMethod === "online") {
                     const keyId = process.env.RAZORPAY_KEY_ID;
                     const keySecret = process.env.RAZORPAY_KEY_SECRET;
@@ -172,6 +202,7 @@ app.post("/orders", async (req, res, next) => {
                     const razorpayResponse = await fetch("https://api.razorpay.com/v1/orders", {
                         method: "POST",
                         headers: { "Authorization": `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`, "Content-Type": "application/json" },
+                        // Razorpay expects amounts in paise.
                         body: JSON.stringify({ amount: Math.round(total * 100), currency: "INR", receipt: reference, notes: { gavlee_reference: reference } }),
                     });
                     const razorpayOrder = await razorpayResponse.json();
@@ -188,6 +219,7 @@ app.post("/orders", async (req, res, next) => {
         res.status(201).json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
     } catch (error) { next(error); }
 });
+// Verify the checkout signature and confirm capture with Razorpay before placing the order.
 app.post("/orders/razorpay/verify", async (req, res, next) => {
     try {
         const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
@@ -204,6 +236,7 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
         });
         const payment = await paymentResponse.json();
         if (!paymentResponse.ok || payment.order_id !== razorpayOrderId || payment.status !== "captured" || payment.amount !== Math.round(order.total * 100) || payment.currency !== "INR") return res.status(400).json({ error: "Payment is not confirmed as captured yet." });
+        // The webhook may have already confirmed this payment while checkout was open.
         if (order.status === "placed") {
             if (order.razorpayPaymentId !== razorpayPaymentId) return res.status(409).json({ error: "This order was confirmed with a different payment." });
         } else {
@@ -222,27 +255,26 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
 });
 app.get("/checkout/online", (req,res) => res.redirect("/cart"));
 
-//index route
+// Product catalog and management
 app.get("/listings",async (req,res) => {
    const allListings = await Listing.find({});
    res.render("./listings/index.ejs",{ allListings });
 });
 
-//new route
-app.get("/listings/new",(req, res) => {
+// Register the fixed path before the parameterized product detail route.
+app.get("/listings/new", (req, res) => {
  res.render("listings/new.ejs");
 });
 
-//show route
 app.get("/listings/:id",async (req,res) =>{
  let {id} = req.params;
  const listing = await Listing.findById(id);
  res.render("listings/show.ejs",{ listing });
 });
 
-//creat route
-app.post("/listings" , async (req,res) => {
+app.post("/listings", async (req,res) => {
     const listingData = { ...req.body.listing };
+    if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
     if (listingData.image && !/^https?:\/\//i.test(listingData.image)) {
         listingData.image = listingData.image.replace(/^public\//, "");
@@ -256,17 +288,16 @@ app.post("/listings" , async (req,res) => {
     res.redirect("/listings");
 });
 
-//Edit route
 app.get("/listings/:id/edit", async (req,res) => {
  let {id} = req.params;
  const listing = await Listing.findById(id);
  res.render("listings/edit.ejs",{ listing });  
 });
 
-//Update route
 app.put("/listings/:id", async(req,res)=>{
     let{id} = req.params;
     const listingData = { ...req.body.listing };
+    if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
     if (listingData.image && !/^https?:\/\//i.test(listingData.image)) {
         listingData.image = listingData.image.replace(/^public\//, "");
@@ -279,7 +310,6 @@ app.put("/listings/:id", async(req,res)=>{
     res.redirect("/listings");
 });
 
-//Delete route
 app.delete("/listings/:id", async (req,res) => {
     let{ id } = req.params;
     let deletedListing = await Listing.findByIdAndDelete(id);
@@ -304,6 +334,7 @@ async function startServer() {
     });
 }
 
+// Importing the app leaves server startup to the caller.
 if (require.main === module) startServer();
 
 module.exports = app;

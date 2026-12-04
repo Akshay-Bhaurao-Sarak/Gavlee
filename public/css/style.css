@@ -43,75 +43,6 @@ background: #F5F1E6;
     padding-left: 0.75rem;
 }
 
-.navbar-user-avatar {
-    display: grid;
-    width: 2.25rem;
-    height: 2.25rem;
-    flex: 0 0 2.25rem;
-    place-items: center;
-    overflow: hidden;
-    border: 2px solid #d4af37;
-    border-radius: 50%;
-    object-fit: cover;
-    transition: box-shadow 160ms ease;
-}
-
-.navbar-user-avatar:hover {
-    box-shadow: 0 0 0 4px #D4AF75, 0 0 12px 5px rgb(212 175 117 / 70%);
-}
-
-.navbar-user-placeholder {
-    background: #f5f1e6;
-    color: #25251f;
-}
-
-.navbar-login-btn {
-    padding: 0.45rem 0.85rem;
-    border: 1px solid #B83232;
-    border-radius: 0.4rem;
-    background: #B83232;
-    color: #fff;
-    font-weight: 600;
-    text-decoration: none;
-}
-
-.navbar-logout-form { margin: 0; }
-
-/* Sign in and account creation */
-.auth-body { min-height: 100vh; }
-.auth-page { display: grid; min-height: 100vh; place-items: center; padding: 2rem 1rem; background: #F5F1E6; }
-.auth-card { width: min(100%, 465px); padding: clamp(1.5rem, 5vw, 2.65rem); border: 1px solid #3a3935; border-radius: 1.2rem; background: #000; color: #f7f4eb; box-shadow: 0 18px 55px rgb(0 0 0 / 24%); }
-.auth-logo { display: grid; width: 100%; height: 72px; place-items: center; margin-bottom: 1.4rem; }
-.auth-logo img { max-width: 190px; max-height: 70px; object-fit: contain; }
-.auth-eyebrow { margin: 0 0 .45rem; color: #92752a; font-size: .72rem; font-weight: 800; letter-spacing: .15em; text-align: center; }
-.auth-card h1 { margin: 0; color: #fff; font-size: clamp(1.65rem, 5vw, 2rem); font-weight: 750; letter-spacing: -.04em; text-align: center; }
-.auth-intro { margin: .6rem 0 1.5rem; color: #c5c1b8; font-size: .92rem; text-align: center; }
-.auth-form { display: grid; gap: .55rem; }
-.auth-form label { margin-top: .25rem; color: #f1eee5; font-size: .84rem; font-weight: 650; }
-.auth-form label span { color: #77736a; font-weight: 400; }
-.auth-form input:not([type=file]) { width: 100%; min-height: 2.9rem; padding: .65rem .8rem; border: 1px solid #5b5850; border-radius: .55rem; background: #171715; color: #fff; }
-.auth-form input::placeholder { color: #aaa69b; }
-.auth-form input:focus { outline: 0; border-color: #b69a50; box-shadow: 0 0 0 .2rem rgb(212 175 55 / 18%); }
-.auth-submit { min-height: 2.9rem; margin-top: .65rem; border: 1px solid #28734b; border-radius: .55rem; background: #28734b; color: #fff; font-weight: 700; }
-.auth-submit:hover { border-color: #1f5b3b; background: #1f5b3b; }
-.auth-switch, .auth-legal { margin: 1.2rem 0 0; color: #c5c1b8; font-size: .85rem; text-align: center; }
-.auth-switch a, .auth-legal a, .auth-resend button { color: #28734b; font-weight: 700; text-decoration: none; }
-.auth-legal { margin-top: 1.8rem; font-size: .73rem; }
-.auth-alert { margin: 1rem 0; padding: .75rem .85rem; border: 1px solid #8f3b34; border-radius: .55rem; background: #351a18; color: #ffd7d2; font-size: .86rem; }
-.auth-resend { margin-top: .85rem; text-align: center; }
-.auth-resend button { border: 0; background: none; font-size: .84rem; }
-.profile-picker { display: grid; justify-items: center; gap: .4rem; margin: .1rem 0 .5rem; }
-.profile-picture { position: relative; width: 82px; height: 82px; margin: 0 !important; cursor: pointer; }
-.profile-picture img { width: 100%; height: 100%; border: 2px solid #d4af75; border-radius: 50%; object-fit: cover; }
-.profile-picture span { position: absolute; right: 0; bottom: 0; display: grid; width: 1.8rem; height: 1.8rem; place-items: center; border: 2px solid white; border-radius: 50%; background: #28734b; color: white; font-size: .72rem; }
-.profile-picker small { color: #c5c1b8; font-size: .76rem; }
-
-.navbar-login-btn:hover {
-    border-color: #922626;
-    background: #922626;
-    color: #fff;
-}
-
 .navbar-cart-btn {
     display: grid;
     width: 2.5rem;
@@ -134,7 +65,7 @@ background: #F5F1E6;
 .navbar-cart-count { position: absolute; top: -0.05rem; right: -0.2rem; display: grid; min-width: 1.1rem; height: 1.1rem; place-items: center; padding: 0 .2rem; border: 1px solid #000; border-radius: 1rem; background: #d4af37; color: #1d1d19; font-size: .65rem; font-weight: 800; line-height: 1; }
 .navbar-cart-count[hidden] { display: none; }
 
-/* Cart */
+/* Cart items, checkout choices, and order confirmation */
 .gavlee-cart { width: min(900px, 100%); min-height: 58vh; margin: 0 auto; padding: 3.5rem 0 5rem; color: #25251f; }
 .cart-heading { margin-bottom: 2rem; }
 .cart-heading .home-kicker { margin-bottom: .45rem; }
@@ -142,12 +73,14 @@ background: #F5F1E6;
 .cart-heading h1 span { color: #b39245; }
 .cart-heading > p:last-child { margin: .45rem 0 0; color: #69675f; }
 .cart-panel { padding: clamp(1rem, 3vw, 2rem); border: 1px solid #e0dacb; border-radius: 1rem; background: #fffdf8; box-shadow: 0 12px 35px rgb(44 38 23 / 6%); }
-.cart-list { display: grid; }
+.cart-list { display: grid; gap: 1rem; }
+.cart-fulfillment-heading { margin: 0; color: #25251f; font-size: 1rem; font-weight: 750; }
 .cart-item { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #e9e4d9; }
 .cart-item:first-child { padding-top: 0; }
 .cart-item-image { width: 76px; height: 76px; padding: .2rem; border: 1px solid #e9e4d9; border-radius: .65rem; background: #f1ecdf; object-fit: contain; }
-.cart-item-details h2 { margin: 0; color: #25251f; font-size: 1rem; font-weight: 700; }
+.cart-item-details h3 { margin: 0; color: #25251f; font-size: 1rem; font-weight: 700; }
 .cart-item-flavour { margin: .3rem 0 0; color: #77736a; font-size: .83rem; }
+.cart-item-fulfillment { width: auto; max-width: 100%; margin-top: .4rem; }
 .cart-item-price-block { display: grid; justify-items: end; white-space: nowrap; }
 .cart-item-price { color: #25251f; font-size: .98rem; }
 .cart-remove-button { display: block; padding: 0 .3rem; border: 0; background: transparent; color: #806324; font-size: 1.45rem; font-weight: 400; line-height: 1; }
@@ -171,6 +104,7 @@ background: #F5F1E6;
 .cart-empty h2 { margin: 0; font-size: 1.35rem; font-weight: 700; }
 .cart-empty p { max-width: 400px; margin: .5rem 0 1.2rem; color: #69675f; font-size: .9rem; }
 .cart-checkout { display: grid; gap: 1.4rem; padding-top: 1.5rem; }
+/* Explicit display rules keep script-controlled elements hidden when required. */
 .cart-checkout[hidden], .checkout-choice-group > div[hidden], #shippingRow[hidden] { display: none; }
 .delivery-address-options[hidden], .new-address-entry[hidden], .confirmed-address[hidden], #checkoutPaymentOptions[hidden] { display: none; }
 .checkout-choice-group { display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
@@ -183,6 +117,13 @@ background: #F5F1E6;
 .checkout-choice span { display: grid; gap: .2rem; }
 .checkout-choice strong { color: #25251f; font-size: .88rem; }
 .checkout-choice small { color: #77736a; font-size: .75rem; }
+.product-fulfillment-options .checkout-choice { align-items: center; }
+.product-fulfillment-options .checkout-choice input { margin: 0; flex-shrink: 0; }
+.product-fulfillment-options .checkout-choice img { flex-shrink: 0; object-fit: contain; }
+.product-fulfillment-options .checkout-choice:not(:has(input:checked)) img { opacity: .6; }
+.product-fulfillment-options .checkout-choice:not(:has(input:checked)) strong { color: #625f55; }
+
+
 .checkout-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
 .checkout-fields label { display: grid; gap: .4rem; color: #555146; font-size: .8rem; font-weight: 700; }
 .checkout-fields label small { display: inline; color: #817d72; font-size: .7rem; font-weight: 400; }
@@ -203,6 +144,7 @@ background: #F5F1E6;
 .cart-total-row { margin-top: .45rem; padding-top: .75rem; border-top: 1px solid #e9e4d9; }
 .checkout-error { margin: 0; color: #a5342d; font-size: .85rem; }
 .cart-actions { justify-content: flex-end; }
+/* Keep the confirmation dialog above the sticky navigation. */
 .order-success-overlay { position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(20 21 17 / 70%); }
 .order-success-overlay[hidden] { display: none; }
 .order-success-card { position: relative; width: min(100%, 470px); padding: 2.2rem; border: 1px solid #d4bd7a; border-radius: 1rem; background: #f5f1e6; box-shadow: 0 24px 70px rgb(0 0 0 / 28%); text-align: center; animation: order-pop-in 260ms ease-out; }
@@ -231,12 +173,9 @@ background: #F5F1E6;
         gap: 0.45rem;
         padding-left: 0.35rem;
     }
-
-    .navbar-login-btn {
-        padding: 0.35rem 0.6rem;
-    }
 }
 
+/* Shared footer */
 .f-info-links a {
 text-decoration: none;
 color:#222222
@@ -271,7 +210,7 @@ font-size:1.2rem;
  --bs-btn-color: #FFF8E7;
 }
 
-/*Cards*/
+/* Product cards and detail image */
 .card{
 border-radius: 1rem !important;
 width:100 !important;
@@ -474,7 +413,7 @@ font-weight:400 !important;
     }
 }
 
-/* Add product page: match the warm Gavlee palette and card styling. */
+/* Add product form and flavour option rows */
 .new-product-page {
     max-width: 850px;
     margin: 3.25rem auto 4rem;

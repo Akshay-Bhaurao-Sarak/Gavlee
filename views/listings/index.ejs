@@ -16,6 +16,7 @@
 <h3 class="listings-heading">All Products</h3>
   <div id="products" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
   <% for(let listing of allListings) { %>
+  <%# Older listings may have flavour names only, or rely on defaults for specific products. %>
   <% const savedFlavourOptions = (listing.flavourOptions || []).filter(option => option && option.name);
      const legacyFlavours = (listing.flavours || []).filter(Boolean);
      const defaultFlavourTitles = ["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"];
@@ -65,6 +66,7 @@
 </div>
 <script>
   (() => {
+    // Update the initial hero markup above when changing the first slide.
     const slides = [
       {
         image: "/images/milk%20promo.png",
@@ -155,9 +157,11 @@
         increase: card.querySelector(".quantity-increase")
       };
     });
+    // Keep different flavours of the same product on separate cart lines.
     const matchesSelection = (entry, id, flavour) => entry.id === id && (entry.flavour || "") === flavour;
     const quantityOf = item => Math.max(0, Number(item?.quantity) || 0);
 
+    // Use the saved cart to keep the product controls and navbar count in sync.
     const syncCart = () => {
       const cart = readCart();
       const count = cart.reduce((sum, item) => sum + quantityOf(item), 0);

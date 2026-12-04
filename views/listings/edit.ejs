@@ -1,4 +1,5 @@
 <% layout("/layouts/boilerplate") %>
+<%# Populate the editor for listings saved before per-flavour prices were added. %>
 <%
   const legacyTitles = ["LASSI", "ICE CREAMS", "SHRIKHAND", "WHIPPED CREAM", "WHEY"];
   const titleHasLegacyFlavours = legacyTitles.includes(listing.title.trim().toUpperCase());
@@ -40,6 +41,10 @@
         </div>
 
         <ul class="list-group list-group-flush edit-listing-fields">
+          <li class="list-group-item">
+            <%- include('fulfillment-options', { storePickup: listing.storePickup === true }) %>
+          </li>
+
           <li class="list-group-item">
             <label for="product-nutrients" class="form-label">Nutrients</label>
             <input id="product-nutrients" name="listing[Nutrients]" value="<%= listing.Nutrients %>" placeholder="e.g. Protein, calcium" type="text" class="form-control edit-card-control">
@@ -89,7 +94,7 @@
   </div>
 </main>
 
-<form id="delete-listing-form" method="POST" action="/listings/<%= listing._id %>?_method=DELETE"></form>
+<%# Keep the delete form separate from the edit form. The Delete button targets this ID. %><form id="delete-listing-form" method="POST" action="/listings/<%= listing._id %>?_method=DELETE"></form>
 
 <script>
   (() => {
@@ -101,6 +106,7 @@
     const options = document.getElementById("flavour-options");
     const imageInput = document.getElementById("product-image");
     const imagePreview = document.getElementById("edit-product-preview");
+    // Start after the existing rows to keep field names and label IDs unique.
     let nextOption = options.querySelectorAll(".flavour-option-row").length;
 
     function updateRemoveButtons() {
@@ -120,6 +126,7 @@
       updateRemoveButtons();
     }
 
+    // Disable hidden price inputs so the form submits only the active prices.
     function setFlavoursEnabled(enabled) {
       toggleValue.value = String(enabled);
       field.hidden = !enabled;

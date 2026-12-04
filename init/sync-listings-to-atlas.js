@@ -20,6 +20,7 @@ async function syncListings() {
         if (!listings.length) throw new Error("No listings found in local gavlee.listings.");
 
         const target = atlas.db("gavlee").collection("listings");
+        // Preserve local IDs and insert only products that are missing from Atlas.
         const result = await target.bulkWrite(listings.map(({ _id, ...fields }) => ({
             updateOne: {
                 filter: { _id },
@@ -27,6 +28,7 @@ async function syncListings() {
                 upsert: true,
             },
         })));
+        // Count matching IDs because some listings may already exist in Atlas.
         const synced = await target.countDocuments({ _id: { $in: listings.map(listing => listing._id) } });
         if (synced !== listings.length) throw new Error("Atlas verification did not find every local listing ID.");
         console.log(`Verified ${synced} local listings in Atlas (${result.upsertedCount} inserted).`);

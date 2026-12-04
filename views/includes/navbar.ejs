@@ -12,7 +12,7 @@
             aria-expanded="false"
             aria-label="Toggle navigation">
 
-            <span class="navbar-toggler-icon"></span>
+            <%# The toggle target must match the collapse container ID below. %><span class="navbar-toggler-icon"></span>
         </button>
 
         <div class="collapse navbar-collapse" id="navbarNavAltMarkup">
@@ -26,7 +26,7 @@
         <div class="navbar-actions">
             <a class="navbar-cart-btn" href="/cart" aria-label="Shopping cart">
                 <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
-                <span class="navbar-cart-count" hidden>0</span>
+                <%# The catalog and cart scripts update this badge from local storage. %><span class="navbar-cart-count" hidden>0</span>
             </a>
         </div>
     </div>

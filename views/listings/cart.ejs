@@ -15,11 +15,6 @@
       <a class="home-button home-button-green" href="/listings">Explore all products <span aria-hidden="true">↗</span></a>
     </div>
     <form class="cart-checkout" id="checkoutForm" hidden>
-      <fieldset class="checkout-choice-group">
-        <legend>How would you like your order?</legend>
-        <label class="checkout-choice"><input type="radio" name="fulfillment" value="delivery" checked><span><strong>Home delivery</strong><small>Delivered to your address</small></span></label>
-        <label class="checkout-choice"><input type="radio" name="fulfillment" value="pickup"><span><strong>Pick up from store</strong><small>Collect your order in person</small></span></label>
-      </fieldset>
       <fieldset class="checkout-choice-group delivery-address-options" id="deliveryAddressOptions" hidden>
         <legend>Would you like to use a different delivery address?</legend>
         <label class="checkout-choice" id="savedAddressChoice"><input type="radio" name="addressChoice" value="no" disabled><span><strong>No, use my saved address</strong><small id="savedAddressText"></small></span></label>
@@ -33,7 +28,7 @@
       <fieldset class="checkout-choice-group checkout-payment-group" id="checkoutPaymentOptions">
         <legend>Payment method</legend>
         <div id="deliveryPayments">
-          <label class="checkout-choice"><input type="radio" name="paymentMethod" value="cod" checked><span><strong>Cash on delivery</strong><small>Pay when your order arrives</small></span></label>
+          <label class="checkout-choice"><input type="radio" name="paymentMethod" value="cod" checked><span><strong>Cash on delivery</strong><small id="codDetail">Pay when your order arrives</small></span></label>
           <label class="checkout-choice"><input type="radio" name="paymentMethod" value="online"><span><strong>Pay online</strong><small>Secure payment with Razorpay</small></span></label>
         </div>
         <div id="pickupPayments" hidden>
@@ -79,10 +74,13 @@
     const totalElement = document.getElementById("cartTotal");
     const countElement = document.querySelector(".navbar-cart-count");
     const deliveryFee = Number("<%= deliveryFee %>");
-    const fulfillmentInputs = document.querySelectorAll('input[name="fulfillment"]');
+    const pickupSelections = new Set();
+    let pickupAvailable = new Set();
+    let availabilityRequest = 0;
     const paymentInputs = document.querySelectorAll('input[name="paymentMethod"]');
     const errorElement = document.getElementById("checkoutError");
     const orderSuccess = document.getElementById("orderSuccess");
+    // Reuse a confirmed delivery address from this browser on future visits.
     const addressKey = "gavleeDeliveryAddress";
     let savedAddress = localStorage.getItem(addressKey) || "";
     let confirmedAddress = savedAddress;
@@ -102,8 +100,38 @@
       } catch { return []; }
     }
 
-    function renderCart() {
-      const cart = readCart();
+    const itemKey = item => JSON.stringify([item.id, item.flavour || ""]);
+    const canPickUp = item => pickupAvailable.has(item.id);
+    const fulfillmentFor = item => canPickUp(item) && pickupSelections.has(itemKey(item)) ? "pickup" : "delivery";
+
+    // Fetch pickup options again when another tab changes the cart.
+    async function refreshPickupAvailability() {
+      const request = ++availabilityRequest;
+      const ids = [...new Set(readCart().map(item => item.id).filter(Boolean))];
+      if (!ids.length) {
+        pickupAvailable.clear();
+        syncCheckoutOptions();
+        return;
+      }
+      try {
+        const response = await fetch("/cart/pickup-availability", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids }),
+        });
+        if (!response.ok) throw new Error("Could not check pickup availability.");
+        const availableIds = await response.json();
+        // Ignore replies for a cart that has already changed.
+        if (request !== availabilityRequest) return;
+        pickupAvailable = new Set(availableIds);
+      } catch {
+        if (request !== availabilityRequest) return;
+        pickupAvailable.clear();
+      }
+      syncCheckoutOptions();
+    }
+
+    function renderCart(cart) {
       itemsElement.replaceChildren();
       const hasItems = cart.length > 0;
       emptyElement.hidden = hasItems;
@@ -113,7 +141,20 @@
         return;
       }
 
+      const groups = {};
+      for (const [method, headingText] of [["delivery", "Home delivery"], ["pickup", "Store pickup"]]) {
+        if (!cart.some(item => fulfillmentFor(item) === method)) continue;
+        const group = document.createElement("section");
+        const heading = document.createElement("h2");
+        heading.textContent = headingText;
+        heading.className = "cart-fulfillment-heading";
+        group.append(heading);
+        itemsElement.append(group);
+        groups[method] = group;
+      }
+
       cart.forEach((item, index) => {
+        const fulfillment = fulfillmentFor(item);
         const row = document.createElement("article");
         row.className = "cart-item";
         const image = document.createElement("img");
@@ -122,7 +163,7 @@
         image.alt = item.title;
         const details = document.createElement("div");
         details.className = "cart-item-details";
-        const title = document.createElement("h2");
+        const title = document.createElement("h3");
         title.textContent = item.title;
         details.append(title);
         if (item.flavour) {
@@ -130,6 +171,22 @@
           flavour.className = "cart-item-flavour";
           flavour.textContent = item.flavour;
           details.append(flavour);
+        }
+        if (canPickUp(item)) {
+          const select = document.createElement("select");
+          select.className = "form-select form-select-sm cart-item-fulfillment";
+          select.setAttribute("aria-label", `Fulfillment for ${item.title}${item.flavour ? ` (${item.flavour})` : ""}`);
+          select.add(new Option("Home delivery", "delivery"));
+          select.add(new Option("Pick up from store", "pickup"));
+          select.value = fulfillment;
+          select.addEventListener("change", () => {
+            if (select.value === "pickup") pickupSelections.add(itemKey(item));
+            else pickupSelections.delete(itemKey(item));
+            syncCheckoutOptions();
+            itemsElement.querySelector(`#cart-fulfillment-${index}`)?.focus();
+          });
+          select.id = `cart-fulfillment-${index}`;
+          details.append(select);
         }
         const quantity = Math.max(1, Number(item.quantity) || 1);
         const itemPrice = Number(item.price) * quantity;
@@ -147,23 +204,25 @@
         remove.addEventListener("click", () => {
           const updated = readCart();
           updated.splice(index, 1);
+          pickupSelections.delete(itemKey(item));
           localStorage.setItem(key, JSON.stringify(updated));
-          renderCart();
+          syncCheckoutOptions();
         });
         row.append(image, details, price, remove);
-        itemsElement.append(row);
+        groups[fulfillment].append(row);
       });
 
+      // Display an estimate using the same per-line GST rounding as the order endpoint.
       const itemsTotal = cart.reduce((sum, item) => sum + Number(item.price) * Math.max(1, Number(item.quantity) || 1), 0);
       const gstTotal = cart.reduce((sum, item) => {
         const itemPrice = Number(item.price) * Math.max(1, Number(item.quantity) || 1);
         return sum + Math.round(itemPrice * 0.18 * 100) / 100;
       }, 0);
-      const fulfillment = checkoutForm.querySelector('input[name="fulfillment"]:checked')?.value || "delivery";
-      const shipping = fulfillment === "delivery" ? deliveryFee : 0;
+      const hasDelivery = Boolean(groups.delivery);
+      const shipping = hasDelivery ? deliveryFee : 0;
       document.getElementById("itemsTotal").textContent = rupees(Math.round(itemsTotal * 100) / 100);
       document.getElementById("shippingTotal").textContent = rupees(shipping);
-      document.getElementById("shippingRow").hidden = fulfillment !== "delivery";
+      document.getElementById("shippingRow").hidden = !hasDelivery;
       totalElement.textContent = rupees(Math.round((itemsTotal + gstTotal + shipping) * 100) / 100);
       if (countElement) {
         countElement.textContent = cart.reduce((sum, item) => sum + Math.max(1, Number(item.quantity) || 1), 0);
@@ -172,8 +231,13 @@
     }
 
     function syncCheckoutOptions() {
-      const fulfillment = checkoutForm.querySelector('input[name="fulfillment"]:checked')?.value || "delivery";
-      const delivery = fulfillment === "delivery";
+      const cart = readCart();
+      renderCart(cart);
+      const delivery = cart.some(item => fulfillmentFor(item) === "delivery");
+      const pickup = cart.some(item => fulfillmentFor(item) === "pickup");
+      document.getElementById("codDetail").textContent = pickup
+        ? "Pay for the full order when your delivery arrives"
+        : "Pay when your order arrives";
       document.getElementById("deliveryPayments").hidden = !delivery;
       document.getElementById("pickupPayments").hidden = delivery;
       const addressOptions = document.getElementById("deliveryAddressOptions");
@@ -201,6 +265,7 @@
       }
       const addressReady = !delivery || (addressChoice === "no" ? Boolean(savedAddress) : addressChoice === "yes" && confirmedNewAddress && confirmedAddress.length >= 8);
       document.getElementById("checkoutPaymentOptions").hidden = !addressReady;
+      // Pick a visible payment method when switching between pickup and delivery.
       const validMethod = [...paymentInputs].find(input => !input.closest("[hidden]") && input.checked);
       if (!validMethod) {
         const defaultMethod = [...paymentInputs].find(input => !input.closest("[hidden]"));
@@ -208,7 +273,6 @@
       }
       const method = [...paymentInputs].find(input => input.checked)?.value;
       document.getElementById("placeOrder").textContent = method === "online" ? "Pay Online" : method === "cod" ? "Place Order" : "Place Pickup Order";
-      renderCart();
     }
 
     document.getElementById("confirmAddress").addEventListener("click", async () => {
@@ -230,11 +294,7 @@
         checkoutForm.querySelector('input[name="addressChoice"][value="no"]').disabled = false;
         confirmedNewAddress = true;
         localStorage.setItem(addressKey, confirmedAddress);
-        document.getElementById("newAddressEntry").hidden = true;
-        const confirmedView = document.getElementById("confirmedAddress");
-        confirmedView.textContent = `Delivery address: ${confirmedAddress}`;
-        confirmedView.hidden = false;
-        document.getElementById("checkoutPaymentOptions").hidden = false;
+        syncCheckoutOptions();
         errorElement.hidden = true;
       } catch (error) {
         errorElement.textContent = error.message;
@@ -242,17 +302,21 @@
       } finally { button.disabled = false; }
     });
 
+    // Send product selections so the server can calculate the final total from catalog prices.
     async function createOrder(paymentMethod) {
       const cart = readCart();
-      const fulfillment = checkoutForm.querySelector('input[name="fulfillment"]:checked').value;
       const response = await fetch("/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: cart.map(item => ({ id: item.id, flavour: item.flavour || "", quantity: Math.max(1, Number(item.quantity) || 1) })),
-          fulfillment,
+          items: cart.map(item => ({
+            id: item.id,
+            flavour: item.flavour || "",
+            quantity: Math.max(1, Number(item.quantity) || 1),
+            fulfillment: fulfillmentFor(item),
+          })),
           paymentMethod,
-          address: fulfillment === "delivery" ? confirmedAddress : "",
+          address: confirmedAddress,
         }),
       });
       const data = await response.json();
@@ -264,20 +328,24 @@
 
     function showConfirmation(order) {
       const pickup = order.fulfillment === "pickup";
-      document.getElementById("successKicker").textContent = pickup ? "GAVLEE GOODNESS IS WAITING FOR YOU AT THE STORE" : "GAVLEE GOODNESS IS ON ITS WAY";
-      document.getElementById("successDetail").textContent = pickup
-        ? "Your store pickup order has been placed successfully."
+      const mixed = order.fulfillment === "mixed";
+      document.getElementById("successKicker").textContent = mixed ? "HOME DELIVERY AND STORE PICKUP"
+        : pickup ? "GAVLEE GOODNESS IS WAITING FOR YOU AT THE STORE" : "GAVLEE GOODNESS IS ON ITS WAY";
+      document.getElementById("successDetail").textContent = mixed
+        ? "Your delivery items will be sent to your selected address. Use the QR code to collect your store pickup items."
+        : pickup ? "Your store pickup order has been placed successfully."
         : "Your order has been placed successfully for delivery to your selected address.";
       const reference = document.getElementById("orderReference");
       reference.textContent = order.reference;
       reference.hidden = pickup;
       const pickupQr = document.getElementById("pickupQr");
-      pickupQr.hidden = !pickup;
+      pickupQr.hidden = !pickup && !mixed;
       const qrContainer = document.getElementById("pickupQrCode");
       qrContainer.replaceChildren();
-      if (pickup) {
-        document.getElementById("pickupQrTotal").textContent = `Order total: ₹${rupees(order.total)}`;
-        if (window.QRCode) new QRCode(qrContainer, { text: `Reference: ${order.reference}\nTotal: INR ${rupees(order.total)}`, width: 176, height: 176, colorDark: "#25251f", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+      if (pickup || mixed) {
+        document.getElementById("pickupQrTotal").textContent = pickup ? `Order total: ₹${rupees(order.total)}` : "";
+        const qrText = pickup ? `Reference: ${order.reference}\nTotal: INR ${rupees(order.total)}` : `Reference: ${order.reference}`;
+        if (window.QRCode) new QRCode(qrContainer, { text: qrText, width: 176, height: 176, colorDark: "#25251f", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
       }
       document.getElementById("referenceNote").textContent = order.fulfillment === "pickup"
         ? "Scan this QR code when collecting your items from the store. Thank you."
@@ -314,6 +382,7 @@
             order_id: result.razorpayOrderId,
             prefill: { name: result.customer.name, email: result.customer.email, contact: result.customer.phone },
             theme: { color: "#f28c18" },
+            // Show confirmation only after the server verifies payment capture.
             handler: async payment => {
               try {
                 const verified = await fetch("/orders/razorpay/verify", {
@@ -344,10 +413,14 @@
         submitButton.disabled = false;
       }
     });
-    fulfillmentInputs.forEach(input => input.addEventListener("change", syncCheckoutOptions));
     document.getElementById("closeSuccess").addEventListener("click", () => { window.location.href = "/listings"; });
-    window.addEventListener("storage", renderCart);
+    window.addEventListener("storage", event => {
+      if (event.key === key || event.key === null) {
+        syncCheckoutOptions();
+        refreshPickupAvailability();
+      }
+    });
     syncCheckoutOptions();
-    renderCart();
+    refreshPickupAvailability();
   })();
 </script>

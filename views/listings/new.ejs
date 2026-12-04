@@ -15,7 +15,7 @@
       </div>
     </div>
 
-    <form method="POST" action="/listings" class="new-product-form">
+    <form method="POST" action="/listings" class="new-product-form needs-validation">
       <div class="new-product-fields">
         <div class="new-product-field">
           <label for="product-title" class="form-label">Product name <span aria-hidden="true">*</span></label>
@@ -34,7 +34,7 @@
 
         <div class="new-product-field new-product-field-wide">
           <label for="product-image" class="form-label">Image URL or Image Path</label>
-          <input id="product-image" name="listing[image]" placeholder="https://…  or  Relative Path" type="text" class="form-control">
+          <input id="product-image" name="listing[image]" placeholder="https://…  or  Relative Path" type="text" class="form-control" required>
           <div class="form-text">For any image <code>present locally</code>, use its <code>relative path</code>.</div>
         </div>
 
@@ -52,8 +52,12 @@
         </div>
 
         <div class="new-product-field">
+          <%- include('fulfillment-options', { storePickup: false }) %>
+        </div>
+
+        <div class="new-product-field">
           <label for="product-nutrients" class="form-label">Nutrients</label>
-          <input id="product-nutrients" name="listing[Nutrients]" placeholder="e.g. Protein, calcium" type="text" class="form-control">
+          <input id="product-nutrients" name="listing[Nutrients]" placeholder="e.g. Protein, calcium" type="text" class="form-control" required>
         </div>
       </div>
 
@@ -72,6 +76,7 @@
     const basePriceField = document.getElementById("product-base-price-field");
     const basePrice = document.getElementById("product-price");
     const options = document.getElementById("flavour-options");
+    // Keep row indices unique even when an earlier option is removed.
     let nextOption = 0;
 
     function addOption() {
@@ -99,6 +104,7 @@
       });
     }
 
+    // Disable the inactive price fields so they are excluded from form submission.
     function setFlavoursEnabled(enabled) {
       toggleValue.value = String(enabled);
       field.hidden = !enabled;
