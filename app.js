@@ -117,7 +117,8 @@ app.get("/health", (req, res) => {
 // Only routes that need persisted listings or orders wait for MongoDB.
 app.use(["/listings", "/orders"], requireDatabase);
 
-app.get("/", (req, res) => res.render("listings/home.ejs"));
+app.get("/", (req, res) => res.render("listings/intro.ejs"));
+app.get("/home", (req, res) => res.render("listings/home.ejs"));
 app.get("/cart", (req, res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) => {

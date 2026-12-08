@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gavlee | Introduction</title>
+    <style>
+        body {
+            margin: 0;
+            background: #030303;
+            color: #f5f1e6;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .intro-start {
+            display: grid;
+            grid-template-rows: 1fr auto 1fr;
+            justify-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: #030303;
+        }
+
+        .intro-start img {
+            grid-row: 2;
+            display: block;
+            width: min(76vw, 56vh, 30rem);
+            height: auto;
+        }
+
+        .intro-start button {
+            grid-row: 3;
+            align-self: start;
+            margin-top: clamp(0.75rem, 3vh, 1.5rem);
+            padding: 0.8rem 2rem;
+            border: 1px solid #d4af75;
+            border-radius: 0.35rem;
+            background: #17110b;
+            color: #fff0d5;
+            font: 600 1rem system-ui, sans-serif;
+            cursor: pointer;
+        }
+
+        .intro-start button:hover,
+        .intro-start button:focus-visible {
+            background: linear-gradient(160deg, #deb879, #8a602a 38%, #5c3918 65%, #986b31);
+            box-shadow: inset 0 1px #ffe1a4, 0 0 1rem #d4af753d;
+            text-shadow: 0 1px 3px #281607;
+        }
+
+        .intro-frame {
+            --frame-margin: clamp(10px, 2vmin, 24px);
+            display: grid;
+            place-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+        }
+
+        .video-border {
+            box-sizing: border-box;
+            width: calc(100vmin - 2 * var(--frame-margin));
+            width: calc(min(100vw, 100dvh) - 2 * var(--frame-margin));
+            padding: clamp(5px, 1.5vmin, 18px);
+            background: conic-gradient(
+                from 45deg,
+                #936d32, #e0b86f 90deg,
+                #946827 90deg, #e7bf76 180deg,
+                #9f702b 180deg, #f3d28c 270deg,
+                #edc779 270deg, #77501d
+            );
+            box-shadow: inset 0 0 0 1px #edcb88, inset 0 0 7px #674316;
+        }
+
+        .video-border video {
+            display: block;
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: contain;
+            background: #030303;
+            outline: 1px solid #39250f;
+            box-shadow: 0 0 4px 1px #39250f;
+        }
+    </style>
+</head>
+<body>
+    <section class="intro-start" id="intro-start" aria-label="Welcome to Gavlee">
+        <img src="/logo.png" alt="Gavlee">
+        <button id="start-button" type="button">Click to Start</button>
+    </section>
+    <main class="intro-frame" id="intro-frame" hidden>
+        <div class="video-border">
+            <video id="gavlee-intro" aria-label="Gavlee introduction" playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
+        </div>
+    </main>
+    <noscript>
+        <style>.intro-start { display: none; }</style>
+        <a href="/home" style="color: inherit;">Continue to Gavlee</a>
+    </noscript>
+    <script>
+        const intro = document.getElementById("gavlee-intro");
+        const startScreen = document.getElementById("intro-start");
+        const frame = document.getElementById("intro-frame");
+        const startButton = document.getElementById("start-button");
+        function openHome() {
+            window.location.replace("/home");
+        }
+
+        intro.addEventListener("ended", openHome);
+        intro.addEventListener("error", () => {
+            if (startScreen.hidden) openHome();
+        });
+        intro.src = "/videos/gavlee_intro_final_v2.mp4";
+        startButton.addEventListener("click", () => {
+            startScreen.hidden = true;
+            frame.hidden = false;
+            intro.play().catch(openHome);
+        });
+    </script>
+</body>
+</html>
