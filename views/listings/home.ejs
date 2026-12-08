@@ -1,4 +1,27 @@
 <% layout("/layouts/boilerplate") %>
+<% block("head").append(`
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .gavlee-intro-finished body {
+        animation: gavlee-home-appear 480ms ease-out both;
+      }
+    }
+    @keyframes gavlee-home-appear {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+  <script>
+    try {
+      if (sessionStorage.getItem("gavlee:intro-finished")) {
+        sessionStorage.removeItem("gavlee:intro-finished");
+        document.documentElement.classList.add("gavlee-intro-finished");
+      }
+    } catch {
+      // The home page can still open when storage is unavailable.
+    }
+  </script>
+`) %>
 <main class="gavlee-home">
   <section class="home-hero" aria-labelledby="home-title">
     <div class="home-hero-inner">

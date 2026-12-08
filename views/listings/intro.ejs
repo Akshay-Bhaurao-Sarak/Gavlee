@@ -16,6 +16,9 @@
         }
 
         .intro-start {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
             display: grid;
             grid-template-rows: 1fr auto 1fr;
             justify-items: center;
@@ -104,17 +107,41 @@
         const startScreen = document.getElementById("intro-start");
         const frame = document.getElementById("intro-frame");
         const startButton = document.getElementById("start-button");
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
         function openHome() {
             window.location.replace("/home");
         }
 
-        intro.addEventListener("ended", openHome);
+        async function fadeOut(element, duration) {
+            if (reducedMotion.matches || !element.animate) return;
+
+            await element.animate(
+                [{ opacity: 1 }, { opacity: 0 }],
+                { duration, easing: "ease-in-out", fill: "forwards" }
+            ).finished.catch(() => {});
+        }
+
+        intro.addEventListener("playing", async () => {
+            await fadeOut(startScreen, 300);
+            startScreen.hidden = true;
+        }, { once: true });
+
+        intro.addEventListener("ended", async () => {
+            await fadeOut(frame, 420);
+            try {
+                sessionStorage.setItem("gavlee:intro-finished", "true");
+            } catch {
+                // The home page can still open when storage is unavailable.
+            }
+            openHome();
+        });
         intro.addEventListener("error", () => {
-            if (startScreen.hidden) openHome();
+            if (!frame.hidden) openHome();
         });
         intro.src = "/videos/gavlee_intro_final_v2.mp4";
         startButton.addEventListener("click", () => {
-            startScreen.hidden = true;
+            startButton.disabled = true;
             frame.hidden = false;
             intro.play().catch(openHome);
         });
