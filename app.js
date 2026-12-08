@@ -1,7 +1,9 @@
 const express = require("express");
 const app = express();
 const mongoose = require("mongoose");
+const { databaseUri, databaseName } = require("./database-config.js");
 const Listing = require("./models/listing.js");
+const { data: seedListings } = require("./init/data.js");
 const Order = require("./models/order.js");
 const path = require("path");
 const methodOverride = require("method-override");
@@ -14,23 +16,9 @@ let mongoConnection;
 const production = process.env.NODE_ENV === "production";
 
 async function connectToDatabase() {
-    // Prefer the full connection URI, with an Atlas password as a deployment fallback.
-    let uri = process.env.MONGODB_URI?.trim();
-    const atlasPassword = process.env.MONGODB_PASSWORD;
-    if (!uri && atlasPassword) {
-        const username = encodeURIComponent(process.env.MONGODB_USERNAME || "akshay9680952_db_user");
-        const password = encodeURIComponent(atlasPassword);
-        const clusterHost = process.env.MONGODB_CLUSTER_HOST || "cluster0.3ysk7ac.mongodb.net";
-        uri = `mongodb+srv://${username}:${password}@${clusterHost}/gavlee?retryWrites=true&w=majority&appName=Cluster0`;
-    }
-
-    if (!uri && production) {
-        throw new Error("Set MONGODB_URI or MONGODB_PASSWORD to connect to MongoDB Atlas.");
-    }
-
     // Share the connection attempt across requests and clear it on failure so a later request can retry.
-    mongoConnection ??= mongoose.connect(uri || "mongodb://127.0.0.1:27017/gavlee", {
-        dbName: "gavlee",
+    mongoConnection ??= mongoose.connect(databaseUri(), {
+        dbName: databaseName,
         serverSelectionTimeoutMS: 5000,
     }).then(() => {
         console.log("MongoDB connected.");
@@ -252,8 +240,17 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
 app.get("/checkout/online", (req, res) => res.redirect("/cart"));
 
 // Product catalog and management
+const catalogPositions = new Map(
+    seedListings.map(({ title }, index) => [title.trim().toUpperCase(), index])
+);
+
+function catalogPosition(listing) {
+    return catalogPositions.get(listing.title?.trim().toUpperCase()) ?? seedListings.length;
+}
+
 app.get("/listings", async (req, res) => {
-    const allListings = await Listing.find({});
+    const allListings = await Listing.find({}).sort({ _id: 1 });
+    allListings.sort((first, second) => catalogPosition(first) - catalogPosition(second));
     res.render("./listings/index.ejs", { allListings });
 });
 

@@ -4,7 +4,8 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-    "start": "node app.js",
+    "start": "node --env-file-if-exists=.env app.js",
+    "db:shell": "node --env-file-if-exists=.env init/open-database-shell.js",
     "dev": "nodemon --ignore .gavlee-atlas-sync.json --exec \"node --env-file-if-exists=.env\" app.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
