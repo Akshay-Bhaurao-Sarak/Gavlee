@@ -1,0 +1,131 @@
+<% layout("/layouts/boilerplate") %>
+<main class="account-page">
+  <p class="home-kicker">GAVLEE · <%= page === "staff" ? "STORE OPERATIONS" : "MY ACCOUNT" %></p>
+  <h1><%= title %></h1>
+  <% if (message) { %><p role="status"><%= message %></p><% } %>
+  <% if (["login","signup"].includes(page)) { %>
+    <form method="post" class="account-panel">
+      <% if (page === "signup") { %><label>Name<input name="name" autocomplete="name" maxlength="70" required></label><% } %>
+      <label>Email<input type="email" autocomplete="email" name="email" maxlength="254" required></label>
+      <label>Password<input type="password" name="password" autocomplete="<%= page === 'signup' ? 'new' : 'current' %>-password" minlength="10" maxlength="128" required></label>
+      <small>Use 10–128 characters.</small><br>
+      <% if (page === "signup") { %>
+        <h2 class="mt-3">Home delivery address</h2>
+        <%- include("includes/locationFields.ejs", { place: null, mandatory: true }) %>
+      <% } %>
+      <button><%= title %></button>
+    </form>
+    <% if (page === "login") { %><a href="/account/signup">Create Account</a><% } else { %><a href="/account/login">Log In</a><% } %>
+  <% } else if (["orders", "staff", "track"].includes(page)) { %>
+    <% if (page === "staff") { %><h2>Active orders</h2><% } %>
+    <% if (!orders.length) { %><p class="account-panel">No orders yet. <a href="/listings">Explore the store</a></p><% } %>
+    <% for (const order of orders) { %>
+      <article class="account-panel">
+        <h2><%= order.reference %> · <%= order.status %></h2>
+        <p><%= order.createdAt.toLocaleDateString("en-IN") %> · <%= order.fulfillment %> · ₹<%= order.total %></p>
+        <% if (page === "track") { %><p>Delivering to <%= order.address %></p><% } %>
+        <% for (const item of order.items) {
+            if (page === "track" && item.fulfillment === "pickup") continue; %>
+          <div><%= item.quantity %> × <%= item.title %> <%= item.flavour %> · <%= item.fulfillment %></div>
+        <% } %>
+        <% if (page === "staff") { %>
+          <p><%= order.customer.name %> · <%= order.customer.phone %> <%= order.address %></p>
+          <form method="post">
+            <input type="hidden" name="reference" value="<%= order.reference %>">
+            <label>Order status<select name="status">
+              <% for (const status of ["preparing", "out for delivery", "ready for pickup", "completed"]) { %>
+                <option <%= status === order.status ? "selected" : "" %>><%= status %></option>
+              <% } %>
+            </select></label>
+            <button>Update order</button>
+          </form>
+        <% } else if (page === "orders") { %>
+          <button data-reorder="<%= order.reference %>">Reorder</button><span role="alert"></span>
+        <% } %>
+      </article>
+    <% } %>
+    <% if (page === "staff") { %>
+      <h2>Morning milk schedules and support</h2>
+      <% for (const customer of customers) { %>
+        <article class="account-panel">
+          <h2><%= customer.name %></h2>
+          <p><%= customer.email %> · <%= customer.phone %></p>
+          <% if (customer.milk.frequency) { %>
+            <p><%= customer.milk.paused ? "Paused" : "Morning" %> · <%= customer.milk.litres %> L · <%= customer.milk.frequency %> from <%= customer.milk.start %><br><%= customer.deliveryAddress %></p>
+          <% } %>
+          <% for (const report of customer.reports.filter(r => !r.resolved)) { %>
+            <form method="post">
+              <strong><%= report.issue %></strong> · <%= report.details %>
+              <button name="report" value="<%= report.id %>">Mark resolved</button>
+            </form>
+          <% } %>
+        </article>
+      <% } %>
+    <% } %>
+  <% } else if (page === "profile") { %>
+    <form method="post" class="account-panel">
+      <p><%= member.email %></p>
+      <label>Name<input name="name" value="<%= member.name %>" maxlength="70" required></label>
+      <label>Phone<input name="phone" type="tel" autocomplete="tel" value="<%= member.phone %>" maxlength="20"></label>
+      <h2>Delivery alert preferences</h2>
+      <label><input type="checkbox" name="sms" <%= member.sms ? "checked" : "" %>> SMS</label>
+      <label><input type="checkbox" name="whatsapp" <%= member.whatsapp ? "checked" : "" %>> WhatsApp</label>
+      <p>Preferences are saved for when messaging is available.</p>
+      <details>
+        <summary>Change password</summary>
+        <label>Current password<input name="current" type="password" autocomplete="current-password" maxlength="128"></label>
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128"></label>
+      </details>
+      <button>Save profile</button>
+    </form>
+  <% } else if (page === "addresses") { %>
+    <% for (const [index, place] of [...member.addresses, {}].entries()) { %>
+      <form method="post" class="account-panel">
+        <h2><%= !place.id ? "Add address" : index === 0 ? "Default delivery address" : place.label %></h2>
+        <input type="hidden" name="id" value="<%= place.id %>">
+        <label>Label<input name="label" placeholder="Home or office" value="<%= place.label %>" maxlength="30" required></label>
+        <%- include("includes/locationFields.ejs", { place, mandatory: true }) %>
+        <label>Gate instructions<input name="gate" value="<%= place.gate %>" maxlength="140"></label>
+        <button>Save address</button>
+        <% if (place.id) { %>
+          <% if (index) { %><button name="action" value="default">Make default</button><% } %>
+          <button class="remove" name="action" value="delete" formnovalidate>Delete</button>
+        <% } %>
+      </form>
+    <% } %>
+  <% } else if (page === "milk") { const milk = member.milk; %>
+    <form method="post" class="account-panel">
+      <h2><%= milk.frequency ? milk.paused ? "Vacation mode" : "Morning delivery" : "Set up morning delivery" %></h2>
+      <p>Store staff receive your schedule for manual fulfillment. No automatic charges.</p>
+      <p><%= member.deliveryAddress %> <a href="/account/addresses"><%= member.deliveryAddress ? "Change address" : "Add an address first" %></a></p>
+      <label>Frequency<select name="frequency"><option>Daily</option><option <%= milk.frequency === "Alternate days" ? "selected" : "" %>>Alternate days</option></select></label>
+      <label>Litres per delivery<input name="litres" type="number" step="0.5" min="0.5" max="20" value="<%= milk.litres || 1 %>" required></label>
+      <label>Start date<input name="start" type="date" value="<%= milk.start %>" required></label>
+      <label><input name="paused" type="checkbox" <%= milk.paused ? "checked" : "" %>> Vacation mode (pause deliveries)</label>
+      <button>Save schedule</button>
+      <% if (milk.frequency) { %><button class="remove" name="action" value="cancel" formnovalidate>Cancel subscription</button><% } %>
+    </form>
+  <% } else if (page === "wallet") { %>
+    <div class="account-panel">
+      <h2>Prepaid balance · ₹<%= (member.balancePaise / 100).toFixed(2) %></h2>
+      <p>Wallet payments are unavailable. These reminders only identify your preferred methods. Enter payment details at checkout.</p>
+      <% for (const method of member.methods) { %>
+        <form method="post"><%= method %> <button class="remove" name="remove" value="<%= method %>">Remove</button></form>
+      <% } %>
+      <form method="post">
+        <label>Payment reminder<select name="kind"><option>Card</option><option>UPI</option></select></label>
+        <label>Last four digits of card or UPI phone number<input name="last" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
+        <button>Save reminder</button>
+      </form>
+    </div>
+  <% } else if (page === "support") { %>
+    <form method="post" class="account-panel">
+      <label>Issue<select name="issue"><option>Missed delivery</option><option>Spoiled milk</option><option>Other</option></select></label>
+      <label>What happened?<textarea name="details" maxlength="600" required></textarea></label>
+      <button>Send report to store</button>
+    </form>
+    <% for (const report of [...member.reports].reverse()) { %>
+      <p class="account-panel"><strong><%= report.issue %> · <%= report.resolved ? "Resolved" : "Open" %></strong><br><%= report.details %></p>
+    <% } %>
+  <% } %>
+</main>

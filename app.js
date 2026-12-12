@@ -5,12 +5,13 @@ const { databaseUri, databaseName } = require("./database-config.js");
 const Listing = require("./models/listing.js");
 const { data: seedListings } = require("./init/data.js");
 const Order = require("./models/order.js");
+const Account = require("./models/account");
 const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const crypto = require("crypto");
 const DELIVERY_FEE = 80;
-const raizorpay = "razorpay"
+const razorpay = require("./routes/razorpay");
 
 let mongoConnection;
 const production = process.env.NODE_ENV === "production";
@@ -51,62 +52,39 @@ function parseFlavourOptions(options) {
         .filter(option => option.name && Number.isFinite(option.price) && option.price >= 0);
 }
 
+const localEnv = path.join(__dirname, ".env.local");
+if (require("node:fs").existsSync(localEnv)) process.loadEnvFile(localEnv);
+app.locals.mapsBrowserKey = process.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || "";
+app.locals.mapsMapId = process.env.GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID";
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
-// Parse bracketed product form fields into nested objects for listing and flavour options.
-app.use(express.urlencoded({ extended: true, limit: "4mb"}));
-// Register this before the JSON parser because Razorpay signs the original request bytes.
-app.post("/webhooks/razorpay", express.raw({ type: "application/json", limit: "1mb" }), async (req, res, next) => {
-    try {
-        const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-        const signature = req.get("x-razorpay-signature");
-        if (!webhookSecret || !signature || !Buffer.isBuffer(req.body)) return res.sendStatus(400);
-        const expected = crypto.createHmac("sha256", webhookSecret).update(req.body).digest();
-        let received;
-        try { received = Buffer.from(signature, "hex"); } catch { return res.sendStatus(400); }
-        if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) return res.sendStatus(400);
-
-        const event = JSON.parse(req.body.toString("utf8"));
-        if (event.event === "payment.captured") {
-            const payment = event.payload?.payment?.entity;
-            if (payment?.order_id && payment?.id) {
-                await connectToDatabase();
-                const order = await Order.findOne({ razorpayOrderId: payment.order_id, paymentMethod: "online" });
-                if (order && payment.amount === Math.round(order.total * 100) && payment.currency === "INR") {
-                    // The checkout callback may confirm the same order concurrently.
-                    if (order.status === "pending") {
-                        const updated = await Order.findOneAndUpdate(
-                            { _id: order._id, status: "pending", razorpayPaymentId: null },
-                            { $set: { status: "placed", razorpayPaymentId: payment.id } }
-                        );
-                        if (!updated) {
-                            const current = await Order.findById(order._id);
-                            if (current?.status !== "placed" || current.razorpayPaymentId !== payment.id) return res.sendStatus(409);
-                        }
-                    } else if (order.razorpayPaymentId && order.razorpayPaymentId !== payment.id) {
-                        return res.sendStatus(409);
-                    }
-                }
-            }
-        }
-        res.sendStatus(200);
-    } catch (error) { next(error); }
-});
+// Verify the exact bytes before any form or JSON middleware can transform them.
+app.post(["/api/webhooks/razorpay", "/webhooks/razorpay"],
+    express.raw({ type: "application/json", limit: "1mb", inflate: false }),
+    razorpay.webhook(connectToDatabase, finishDrop)
+);
+app.use(express.urlencoded({ extended: true, limit: "4mb" }));
 app.use(express.json({ limit: "3mb" }));
 // Product forms submit POST and use this query parameter to request PUT or DELETE.
 app.use(methodOverride("_method"));
 app.engine('ejs', ejsMate);
 // Paths such as /images/milk.jpeg map to files under public/.
 app.use(express.static(path.join(__dirname, "public")));
+app.use("/leaflet", express.static(path.join(__dirname, "node_modules/leaflet/dist")));
 app.get("/health", (req, res) => {
     const connected = mongoose.connection.readyState === 1;
     res.status(connected ? 200 : 503).json({ status: connected ? "ok" : "database unavailable" });
 });
-// Only routes that need persisted listings or orders wait for MongoDB.
-app.use(["/listings", "/orders"], requireDatabase);
+// Catalog, account and order routes need MongoDB even for guest requests.
+const { outside, resolveLocation, checkoutAddress, formatAddress, LocationError } = require("./utils/location");
+const accounts = require("./routes/account");
+app.use(["/listings", "/orders", "/account"], requireDatabase);
+app.use(accounts.identify);
+app.use("/account", accounts.router);
 
 app.get("/", (req, res) => res.render("listings/intro.ejs"));
 app.get("/home", (req, res) => res.render("listings/home.ejs"));
+app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
 app.get("/cart", (req, res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) => {
@@ -118,21 +96,29 @@ app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) =>
         res.json(listings.map(listing => String(listing._id)));
     } catch (error) { next(error); }
 });
-app.post("/cart/address", async (req, res, next) => {
-    try {
-        const address = String(req.body.address || "").trim().slice(0, 500);
-        if (address.length < 8) return res.status(400).json({ error: "Enter a complete delivery address." });
-        res.json({ address });
-    } catch (error) { next(error); }
+app.get("/outside-delivery-area", (req, res) => res.render("outside", { message: outside }));
+app.post("/locations", async (req, res) => {
+    res.json(await resolveLocation(req.body?.location));
 });
+app.post("/cart/address", async (req, res) => {
+    const place = await checkoutAddress(req.body || {}, res.locals.member);
+    res.json({ address: formatAddress(place) });
+});
+// Only clear the temporary address that was active when this order was submitted.
+async function finishDrop(order) {
+    if (!order.temporaryDrop) return;
+    await Account.updateOne(
+        { _id: order.account, "drop._id": order.temporaryDrop }, { $unset: { drop: 1 } }
+    ).catch(error => console.error("Could not clear the temporary address", error.message));
+}
 app.post("/orders", async (req, res, next) => {
     try {
-        const { items, fulfillment: defaultFulfillment, paymentMethod, address } = req.body || {};
+        const { items, fulfillment: defaultFulfillment, paymentMethod } = req.body || {};
         if (!Array.isArray(items) || !items.length || items.length > 50) return res.status(400).json({ error: "Your cart is empty or too large." });
-        const customerName = "Gavlee customer";
-        const customerPhone = "";
-        const customerEmail = "";
-        const deliveryAddress = String(address || "").trim().slice(0, 500);
+        const { member } = res.locals;
+        const customerName = member?.name || "Gavlee customer";
+        const customerPhone = member?.phone || "";
+        const customerEmail = member?.email || "";
 
         // Recalculate item prices from the catalog because the cart is stored in the browser.
         let subtotal = 0;
@@ -168,16 +154,25 @@ app.post("/orders", async (req, res, next) => {
         const fulfillment = hasDelivery && hasPickup ? "mixed" : hasDelivery ? "delivery" : "pickup";
         const paymentMethods = hasDelivery ? ["cod", "online"] : ["pay-at-store", "online"];
         if (!paymentMethods.includes(paymentMethod)) return res.status(400).json({ error: "Choose a payment method." });
-        if (hasDelivery && deliveryAddress.length < 8) return res.status(400).json({ error: "Enter a complete delivery address." });
+        const place = hasDelivery ? await checkoutAddress(req.body, member) : null;
+        const deliveryAddress = formatAddress(place);
         const shipping = hasDelivery ? DELIVERY_FEE : 0;
         let reference;
         let order;
         // Retry if the generated reference collides with an existing order.
         for (let attempt = 0; attempt < 3; attempt++) {
-            reference = `REF${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+            reference = `REF${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
             try {
                 const total = Math.round((subtotal + gst + shipping) * 100) / 100;
-                const orderData = { reference, items: orderItems, customer: { name: customerName || "Gavlee customer", phone: customerPhone, email: customerEmail }, fulfillment, address: hasDelivery ? deliveryAddress : "", paymentMethod, subtotal, gst, shipping, total, status: paymentMethod === "online" ? "pending" : "placed" };
+                const orderData = {
+                    account: member?._id, reference, items: orderItems,
+                    customer: { name: customerName, phone: customerPhone, email: customerEmail },
+                    fulfillment, address: deliveryAddress,
+                    temporaryDrop: hasDelivery ? member?.drop?._id : undefined,
+                    deliveryPoint: place ? { lat: place.lat, lng: place.lng } : undefined,
+                    paymentMethod, subtotal, gst, shipping, total,
+                    status: paymentMethod === "online" ? "pending" : "placed",
+                };
                 // Save online orders as pending until Razorpay confirms the payment.
                 if (paymentMethod === "online") {
                     const keyId = process.env.RAZORPAY_KEY_ID;
@@ -200,6 +195,7 @@ app.post("/orders", async (req, res, next) => {
             } catch (error) { if (error.code !== 11000) throw error; }
         }
         if (!order) return res.status(500).json({ error: "Could not create an order reference. Please try again." });
+        await finishDrop(order);
         res.status(201).json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
     } catch (error) { next(error); }
 });
@@ -208,32 +204,21 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
     try {
         const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
         const secret = process.env.RAZORPAY_KEY_SECRET;
-        if (!process.env.RAZORPAY_KEY_ID || !secret || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) return res.status(400).json({ error: "Payment details are incomplete." });
+        if (!process.env.RAZORPAY_KEY_ID || !secret || typeof razorpayOrderId !== "string" || !razorpayOrderId || typeof razorpayPaymentId !== "string" || !razorpayPaymentId || !razorpaySignature) return res.status(400).json({ error: "Payment details are incomplete." });
+        if (!razorpay.validSignature(`${razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature, secret)) {
+            return res.status(400).json({ error: "Payment verification failed." });
+        }
         const order = await Order.findOne({ razorpayOrderId, paymentMethod: "online" });
         if (!order) return res.status(404).json({ error: "The pending order could not be found." });
-        const expected = crypto.createHmac("sha256", secret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest();
-        const received = Buffer.from(String(razorpaySignature), "hex");
-        if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) return res.status(400).json({ error: "Payment verification failed." });
         const keyId = process.env.RAZORPAY_KEY_ID;
         const paymentResponse = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
             headers: { "Authorization": `Basic ${Buffer.from(`${keyId}:${secret}`).toString("base64")}` },
         });
         const payment = await paymentResponse.json();
-        if (!paymentResponse.ok || payment.order_id !== razorpayOrderId || payment.status !== "captured" || payment.amount !== Math.round(order.total * 100) || payment.currency !== "INR") return res.status(400).json({ error: "Payment is not confirmed as captured yet." });
-        // The webhook may have already confirmed this payment while checkout was open.
-        if (order.status === "placed") {
-            if (order.razorpayPaymentId !== razorpayPaymentId) return res.status(409).json({ error: "This order was confirmed with a different payment." });
-        } else {
-            const updated = await Order.findOneAndUpdate(
-                { _id: order._id, status: "pending", razorpayPaymentId: null },
-                { $set: { status: "placed", razorpayPaymentId } },
-                { new: true }
-            );
-            if (!updated) {
-                const current = await Order.findById(order._id);
-                if (current?.status !== "placed" || current.razorpayPaymentId !== razorpayPaymentId) return res.status(409).json({ error: "Payment confirmation is already being processed." });
-            }
-        }
+        if (!paymentResponse.ok || payment.id !== razorpayPaymentId || payment.order_id !== razorpayOrderId || payment.status !== "captured" || payment.amount !== Math.round(order.total * 100) || payment.currency !== "INR") return res.status(400).json({ error: "Payment is not confirmed as captured yet." });
+        const result = await razorpay.confirmCapture(order, razorpayPaymentId);
+        if (result === "conflict") return res.status(409).json({ error: "Payment does not match this order." });
+        if (result === "placed") await finishDrop(order);
         res.json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
     } catch (error) { next(error); }
 });
@@ -308,6 +293,11 @@ app.delete("/listings/:id", async (req, res) => {
     let deletedListing = await Listing.findByIdAndDelete(id);
     console.log(deletedListing);
     res.redirect("/listings");
+});
+
+app.use((error, req, res, next) => {
+    if (error instanceof LocationError) return res.status(error.status).json({ error: error.message });
+    next(error);
 });
 
 async function startServer() {

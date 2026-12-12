@@ -1,0 +1,34 @@
+<details id="accountMenu" class="account-menu">
+  <summary aria-label="Account menu" title="My account">
+    <img src="/images/account-avatar.svg" alt="" width="38" height="38">
+  </summary>
+  <div class="account-popover">
+    <% if (member) { %>
+      <div class="account-identity">
+        <strong><%= member.name %></strong>
+        <small><%= member.email %></small>
+        <span><%= member.isStaff ? "Store staff" : member.milk.frequency && !member.milk.paused ? member.milk.frequency + " subscriber" : "Gavlee member" %></span>
+      </div>
+      <% if (member.isStaff) { %>
+        <a class="account-staff" href="/account/staff"><i class="fa-solid fa-store" aria-hidden="true"></i>Store Dashboard</a>
+      <% } %>
+      <% if (typeof canTrack !== "undefined" && canTrack) { %>
+        <a href="/account/track"><i class="fa-solid fa-truck" aria-hidden="true"></i>Track Delivery</a>
+      <% } %>
+      <% for (const [path, icon, label] of [
+        ["orders", "box", "My Orders"], ["milk", "calendar-days", "Milk Subscriptions"],
+        ["addresses", "location-dot", "Saved Addresses"], ["wallet", "wallet", "Gavlee Wallet / Payments"],
+        ["profile", "user-pen", "Edit Profile"], ["support", "headset", "Help & Support"]
+      ]) { %>
+        <a href="/account/<%= path %>"><i class="fa-solid fa-<%= icon %>" aria-hidden="true"></i><%= label %></a>
+      <% } %>
+      <form method="post" action="/account/logout">
+        <button><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>Log Out</button>
+      </form>
+    <% } else { %>
+      <a href="/account/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
+      <a href="/account/signup"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Account</a>
+
+    <% } %>
+  </div>
+</details>

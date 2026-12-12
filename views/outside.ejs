@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Delivery area · Gavlee</title>
+  <link rel="icon" href="/gavlee-favicon-large.ico">
+  <style>
+    body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#f5f1e6; font:1.2rem/1.5 system-ui; }
+    main { margin:1rem; padding:2rem; border-radius:1rem; background:#153e30; color:#fffaf0; text-align:center; }
+    a { color:#f3ddab; font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <main role="alert"><strong><%= message %></strong><br><a href="/">Back to Gavlee</a></main>
+  <script>setTimeout(() => location.replace("/"), 3500);</script>
+  <noscript><meta http-equiv="refresh" content="4;url=/"></noscript>
+</body>
+</html>
