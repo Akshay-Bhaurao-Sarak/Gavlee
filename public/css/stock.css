@@ -1,0 +1,25 @@
+.stock-badge {
+    display: inline-block;
+    padding: .38rem .8rem;
+    border-radius: 2rem;
+    background: #803932;
+    color: #fffaf0;
+    font-size: .8rem;
+    font-weight: 700;
+}
+
+.listing-card > .stock-badge {
+    position: absolute;
+    top: .9rem;
+    left: .9rem;
+    box-shadow: 0 2px 8px #321c1426;
+}
+
+.listing-card-actions .stock-note {
+    grid-column: 1 / -1;
+    align-content: center;
+    min-height: 2.35rem;
+    margin: 0;
+    color: #6d5041;
+    font-size: .85rem;
+}

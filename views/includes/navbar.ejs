@@ -5,6 +5,9 @@
             <img src="/logo.png" alt="My Logo" height="45">
         </span>
 
+        <% if (typeof member !== "undefined" && member) { %>
+            <%- include("location.ejs") %>
+        <% } %>
         <button class="navbar-toggler" type="button"
             data-bs-toggle="collapse"
             data-bs-target="#navbarNavAltMarkup"
@@ -20,10 +23,12 @@
                 <a class="nav-link" href="/home">Home</a>
                 <a class="nav-link" href="/listings">All Products</a>
                 <a class="nav-link" href="/listings/new">Add Products</a>
+                <a class="nav-link" href="/inventor">Inventor</a>
             </div>
         </div>
 
         <div class="navbar-actions">
+            <%- include("accountMenu.ejs", { member: typeof member !== "undefined" && member }) %>
             <a class="navbar-cart-btn" href="/cart" aria-label="Shopping cart">
                 <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
                 <%# The catalog and cart scripts update this badge from local storage. %><span class="navbar-cart-count" hidden>0</span>

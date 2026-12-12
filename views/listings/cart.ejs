@@ -16,14 +16,22 @@
     </div>
     <form class="cart-checkout" id="checkoutForm" hidden>
       <fieldset class="checkout-choice-group delivery-address-options" id="deliveryAddressOptions" hidden>
-        <legend>Would you like to use a different delivery address?</legend>
-        <label class="checkout-choice" id="savedAddressChoice"><input type="radio" name="addressChoice" value="no" disabled><span><strong>No, use my saved address</strong><small id="savedAddressText"></small></span></label>
-        <label class="checkout-choice" id="newAddressChoice"><input type="radio" name="addressChoice" value="yes" checked><span><strong>Yes, use a different address</strong><small>Enter the address for this order</small></span></label>
-        <div class="new-address-entry" id="newAddressEntry" hidden>
-          <label class="delivery-address-field">New delivery address<textarea id="newDeliveryAddress" autocomplete="street-address" rows="3" maxlength="500"></textarea></label>
-          <button class="address-confirm-button" type="button" id="confirmAddress">Deliver to this address</button>
-        </div>
-        <div class="confirmed-address" id="confirmedAddress" hidden></div>
+        <% const home = member?.addresses[0], drop = member?.drop; %>
+        <legend>Delivery address</legend>
+        <% if (home?.area && drop) { %>
+          <label class="checkout-choice"><input type="radio" name="destination" value="home"><span><strong>Home</strong><small><%= member.deliveryAddress %></small></span></label>
+          <label class="checkout-choice"><input type="radio" name="destination" value="drop" checked><span><strong>One-time drop</strong><small><%= drop.address %>, <%= drop.locationLabel || drop.area %></small></span></label>
+        <% } else if (home?.area || drop) { %>
+          <input type="hidden" name="destination" value="<%= drop ? 'drop' : 'home' %>">
+          <div class="confirmed-address"><%= drop ? [drop.address, drop.locationLabel || drop.area].join(", ") : member.deliveryAddress %></div>
+        <% } else { %>
+          <input type="hidden" name="destination" value="new">
+          <div class="new-address-entry" id="newAddressEntry" hidden>
+            <%- include("../includes/locationFields.ejs", { place: null, mandatory: false }) %>
+            <button class="address-confirm-button" type="button" id="confirmAddress">Deliver to this address</button>
+          </div>
+          <div class="confirmed-address" id="confirmedAddress" hidden></div>
+        <% } %>
       </fieldset>
       <fieldset class="checkout-choice-group checkout-payment-group" id="checkoutPaymentOptions">
         <legend>Payment method</legend>
@@ -80,16 +88,26 @@
     const paymentInputs = document.querySelectorAll('input[name="paymentMethod"]');
     const errorElement = document.getElementById("checkoutError");
     const orderSuccess = document.getElementById("orderSuccess");
-    // Reuse a confirmed delivery address from this browser on future visits.
-    const addressKey = "gavleeDeliveryAddress";
-    let savedAddress = localStorage.getItem(addressKey) || "";
-    let confirmedAddress = savedAddress;
-    let confirmedNewAddress = false;
-    if (savedAddress) {
-      checkoutForm.querySelector('input[name="addressChoice"][value="no"]').disabled = false;
-      document.getElementById("savedAddressText").textContent = savedAddress;
-      checkoutForm.querySelector('input[name="addressChoice"][value="no"]').checked = true;
-      checkoutForm.querySelector('input[name="addressChoice"][value="yes"]').checked = false;
+    const addressEntry = document.getElementById("newAddressEntry");
+    const confirmedView = document.getElementById("confirmedAddress");
+    const destination = () => checkoutForm.elements.destination.value;
+    const addressData = () => !addressEntry ? { destination: destination() } : ({
+      destination: destination(),
+      address: checkoutForm.elements.address.value.trim(),
+      location: checkoutForm.elements.location.value.trim(),
+      selectedPoint: checkoutForm.elements.selectedPoint.value,
+    });
+    let confirmedAddress = "";
+    const guest = <%= !member %>;
+    if (guest) {
+      try {
+        const saved = JSON.parse(localStorage.getItem("gavleeGuestAddress"));
+        if (saved) {
+          checkoutForm.elements.address.value = saved.address;
+          checkoutForm.elements.location.value = saved.location;
+          checkoutForm.elements.selectedPoint.value = saved.selectedPoint || "";
+        }
+      } catch { /* Address storage is optional. */ }
     }
     const rupees = value => Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
@@ -242,28 +260,15 @@
       document.getElementById("pickupPayments").hidden = delivery;
       const addressOptions = document.getElementById("deliveryAddressOptions");
       addressOptions.hidden = !delivery;
-      const addressChoice = checkoutForm.querySelector('input[name="addressChoice"]:checked')?.value || "yes";
-      const addressEntry = document.getElementById("newAddressEntry");
-      const confirmedView = document.getElementById("confirmedAddress");
-      const useSaved = delivery && addressChoice === "no" && Boolean(savedAddress);
-      if (delivery && addressChoice === "yes" && confirmedNewAddress && confirmedAddress.length >= 8) {
-        addressEntry.hidden = true;
-        confirmedView.textContent = `Delivery address: ${confirmedAddress}`;
-        confirmedView.hidden = false;
-      } else if (delivery && addressChoice === "yes") {
-        addressEntry.hidden = false;
-        confirmedView.hidden = true;
-        document.getElementById("newDeliveryAddress").value ||= "";
-      } else if (useSaved) {
-        confirmedAddress = savedAddress;
-        addressEntry.hidden = true;
-        confirmedView.textContent = `Delivery address: ${savedAddress}`;
-        confirmedView.hidden = false;
-      } else {
-        addressEntry.hidden = true;
-        confirmedView.hidden = true;
+      const enteringAddress = delivery && destination() === "new";
+      if (addressEntry) {
+        addressEntry.hidden = !enteringAddress;
+        addressEntry.querySelectorAll("input").forEach(input => input.disabled = !enteringAddress);
+        confirmedView.hidden = !enteringAddress || !confirmedAddress;
+        confirmedView.textContent = confirmedAddress;
       }
-      const addressReady = !delivery || (addressChoice === "no" ? Boolean(savedAddress) : addressChoice === "yes" && confirmedNewAddress && confirmedAddress.length >= 8);
+      const addressReady = !enteringAddress || Boolean(confirmedAddress);
+      document.getElementById("placeOrder").disabled = !addressReady;
       document.getElementById("checkoutPaymentOptions").hidden = !addressReady;
       // Pick a visible payment method when switching between pickup and delivery.
       const validMethod = [...paymentInputs].find(input => !input.closest("[hidden]") && input.checked);
@@ -275,25 +280,19 @@
       document.getElementById("placeOrder").textContent = method === "online" ? "Pay Online" : method === "cod" ? "Place Order" : "Place Pickup Order";
     }
 
-    document.getElementById("confirmAddress").addEventListener("click", async () => {
-      const address = document.getElementById("newDeliveryAddress").value.trim();
-      if (address.length < 8) {
-        errorElement.textContent = "Enter a complete delivery address.";
-        errorElement.hidden = false;
-        return;
-      }
+    document.getElementById("confirmAddress")?.addEventListener("click", async () => {
+      const data = addressData();
       const button = document.getElementById("confirmAddress");
       button.disabled = true;
       try {
-        const response = await fetch("/cart/address", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
+        const response = await fetch("/cart/address", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Could not save this address.");
+        if (JSON.stringify(data) !== JSON.stringify(addressData())) return;
         confirmedAddress = result.address;
-        savedAddress = result.address;
-        document.getElementById("savedAddressText").textContent = savedAddress;
-        checkoutForm.querySelector('input[name="addressChoice"][value="no"]').disabled = false;
-        confirmedNewAddress = true;
-        localStorage.setItem(addressKey, confirmedAddress);
+        if (guest) {
+          try { localStorage.setItem("gavleeGuestAddress", JSON.stringify(data)); } catch {}
+        }
         syncCheckoutOptions();
         errorElement.hidden = true;
       } catch (error) {
@@ -316,7 +315,7 @@
             fulfillment: fulfillmentFor(item),
           })),
           paymentMethod,
-          address: confirmedAddress,
+          ...addressData(),
         }),
       });
       const data = await response.json();
@@ -337,7 +336,7 @@
         : "Your order has been placed successfully for delivery to your selected address.";
       const reference = document.getElementById("orderReference");
       reference.textContent = order.reference;
-      reference.hidden = pickup;
+      reference.hidden = false;
       const pickupQr = document.getElementById("pickupQr");
       pickupQr.hidden = !pickup && !mixed;
       const qrContainer = document.getElementById("pickupQrCode");
@@ -352,20 +351,27 @@
         : `Order total: ₹${rupees(order.total)}. Please keep this reference for your records.`;
       localStorage.removeItem(key);
       if (countElement) { countElement.textContent = "0"; countElement.hidden = true; }
+      <% if (member) { %>
+      if (!pickup && !document.querySelector('#accountMenu a[href="/account/track"]')) {
+        const link = document.createElement("a");
+        link.href = "/account/track";
+        link.textContent = "Track Delivery";
+        document.querySelector(".account-identity")?.after(link);
+      }
+      <% } %>
       orderSuccess.hidden = false;
     }
 
     checkoutForm.addEventListener("change", syncCheckoutOptions);
-    checkoutForm.querySelectorAll('input[name="addressChoice"]').forEach(input => input.addEventListener("change", () => {
-      if (input.value === "yes") confirmedNewAddress = false;
-      syncCheckoutOptions();
-    }));
-    document.getElementById("newDeliveryAddress").addEventListener("input", () => {
-      confirmedNewAddress = false;
+    addressEntry?.addEventListener("input", () => {
+      confirmedAddress = "";
+      confirmedView.hidden = true;
       document.getElementById("checkoutPaymentOptions").hidden = true;
+      document.getElementById("placeOrder").disabled = true;
     });
     checkoutForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (!document.getElementById("deliveryAddressOptions").hidden && destination() === "new" && !confirmedAddress) return;
       errorElement.hidden = true;
       const submitButton = document.getElementById("placeOrder");
       submitButton.disabled = true;

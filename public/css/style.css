@@ -1373,6 +1373,182 @@ font-weight:400 !important;
     }
 }
 
+/* Inventor spotlight */
+.inventor-page {
+    padding: clamp(1rem, 4vw, 3rem) 0;
+}
+.inventor-card {
+    --line: 1px solid #d7c6a1;
+    width: min(100%, 920px);
+    margin: auto;
+    overflow: hidden;
+    border: var(--line);
+    border-radius: 1.25rem;
+    background: #fffaf0;
+    box-shadow: 0 16px 44px #47351417;
+    line-height: 1.65;
+}
+.inventor-header {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding: 2.8rem 7%;
+    background: #efe6d1;
+}
+.inventor-header h1 {
+    font-size: clamp(3.2rem, 7vw, 5.5rem);
+    font-weight: 750;
+    line-height: .98;
+    letter-spacing: -.07em;
+    margin-bottom: 1.4rem;
+}
+.inventor-header em {
+    font-family: Georgia, serif;
+    font-weight: 400;
+    color: #85692e;
+}
+.inventor-header a {
+    color: #205d3c;
+    font-weight: 700;
+    text-underline-offset: .3em;
+}
+.inventor-collage {
+    position: relative;
+    aspect-ratio: 1.35;
+}
+.inventor-collage img {
+    position: absolute;
+    width: 56%;
+    padding: 2% 2% 6%;
+    background: #fffdf6;
+    box-shadow: 0 6px 16px #42270738;
+    transform: rotate(-10deg);
+    left: 3%;
+    bottom: 0;
+}
+.inventor-collage img:last-child {
+    left: 41%;
+    top: 0;
+    transform: rotate(9deg);
+}
+.inventor-collage::after {
+    content: "";
+    position: absolute;
+    top: -3%;
+    left: 57%;
+    width: 26%;
+    height: 10%;
+    transform: rotate(6deg);
+    background: #e4ce98cb;
+}
+.inventor-role { font-weight: 700; color: #f4da9d; }
+.inventor-recruiters li {
+    display: inline-block;
+    border-radius: 2rem;
+    background: #e2ecdc;
+    color: #205d3c;
+    padding: .4rem 1rem;
+    font-size: .85rem;
+    font-weight: 700;
+}
+.inventor-recruiters i { margin-right: .3rem; }
+.inventor-profile {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30% 1fr;
+    align-items: center;
+    gap: 7%;
+    padding: 1.6rem 8%;
+    border-block: 3px solid #c5a56e;
+    background: #153e30;
+    color: var(--home-cream);
+    box-shadow: 0 8px 20px #0002;
+}
+.inventor-portrait {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 50%;
+    border: 6px solid var(--home-ink);
+    outline: 7px solid var(--home-gold);
+    box-shadow: 0 10px 24px #0009;
+    background: linear-gradient(140deg,#fffaed,#eeddb9);
+    color: var(--home-ink);
+    font: italic clamp(3rem, 8vw, 6rem) Georgia, serif;
+}
+.inventor-portrait img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.inventor-brand { display: flex; align-items: center; gap: .8rem; font-size: .9rem; }
+.inventor-brand img { border-radius: 50%; border: var(--line); }
+.inventor-card h2 { font-size: 1.22rem; font-weight: 800; margin-bottom: 1rem; }
+.inventor-profile h2 { font-size: 2rem; margin-bottom: .5rem; }
+.inventor-details {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.2rem;
+    padding: 2.4rem 6%;
+}
+.inventor-details section {
+    border: var(--line);
+    border-radius: 1rem;
+    padding: clamp(1rem, 3vw, 1.6rem);
+    background: var(--home-cream);
+    box-shadow: 0 8px 16px #4735140e;
+}
+.inventor-details h3 { font-size: 1rem; font-weight: 800; margin-bottom: .3rem; }
+.inventor-details p { font-size: .95rem; color: #534e40; }
+.inventor-details p:last-child { margin-bottom: 0; }
+.inventor-recruiters { scroll-margin-top: 6rem; grid-column: 1 / -1; text-align: center; }
+.inventor-recruiters ul, .inventor-links {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: .7rem;
+    padding: 0;
+}
+.inventor-recruiters p { font-style: italic; }
+.inventor-bottom {
+    position: relative;
+    background: #efe6d1;
+    border-top: var(--line);
+    text-align: center;
+    padding: 1.5rem 6% 2rem;
+}
+.inventor-links a {
+    flex: 1 1 11rem;
+    padding: .7rem;
+    border: var(--line);
+    border-radius: .6rem;
+    color: #fffaf0;
+    background: #205d3c;
+    font-weight: 700;
+    text-decoration: none;
+}
+.inventor-links a:first-child, .inventor-links a:hover {
+    background: linear-gradient(#ffe5af,#c69c59);
+    color: var(--home-ink);
+}
+.inventor-links a:hover { text-decoration: underline; }
+@media (max-width: 767px) {
+    .inventor-header { grid-template-columns: 1fr; text-align: center; gap: 2rem; }
+    .inventor-collage { width: min(100%, 320px); margin: auto; }
+    .inventor-profile, .inventor-details { grid-template-columns: 1fr; }
+    .inventor-profile {
+        text-align: center;
+        gap: 1.5rem;
+        background: #153e30;
+    }
+    .inventor-portrait { width: 150px; margin: auto; }
+    .inventor-brand { justify-content: center; }
+    .inventor-details { padding: 1.6rem max(6%, 22px); }
+}
+
 /* Gavlee landing page */
 .gavlee-home {
     --home-ink: #22221d;

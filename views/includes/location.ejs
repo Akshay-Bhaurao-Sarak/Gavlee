@@ -1,0 +1,26 @@
+<% const destination = member.drop || member.addresses[0]; %>
+<button type="button" class="nav-location" aria-haspopup="dialog" aria-controls="locationDialog">
+  <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+  <span><small>Deliver to <%= member.name.split(" ")[0] %></small>
+  <strong title="<%= destination?.area %>"><%= destination?.locationLabel || destination?.shortArea || destination?.area || "Choose location" %></strong></span>
+</button>
+<dialog id="locationDialog" aria-labelledby="locationTitle">
+  <form action="/account/location" method="post">
+    <button type="button" class="close-location" aria-label="Close">×</button>
+    <h2 id="locationTitle">Choose your location</h2>
+    <p>Home · <%= member.deliveryAddress || "No home address yet" %></p>
+    <% if (member.drop) { %>
+      <p>One-time drop · <%= member.drop.address %>, <%= member.drop.locationLabel || member.drop.area %></p>
+      <button name="action" value="reset" formnovalidate>Use home instead</button>
+    <% } %>
+    <div class="place-actions">
+      <button type="button" data-mode="home">Change home address</button>
+      <button type="button" data-mode="drop">One-time drop</button>
+    </div>
+    <fieldset class="location-editor" disabled hidden>
+      <%- include("locationFields.ejs", { place: null, mandatory: true }) %>
+      <button type="submit" name="action" class="save-location"></button>
+    </fieldset>
+    <p role="alert"></p>
+  </form>
+</dialog>

@@ -1,11 +1,15 @@
 
 <% layout("/layouts/boilerplate") %>
+<% block("head").append('<link rel="stylesheet" href="/css/stock.css">') %>
 
 <body>
     <h3>Listing Details:</h3>
 
     <ul>
         <li><%= listing.title %></li>
+        <% if (listing.inStock === 0) { %>
+            <li><span class="stock-badge">Out of stock</span> Please check back soon for a restock.</li>
+        <% } %>
         <li><%= listing.description %></li>
 
         <li>

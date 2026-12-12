@@ -1,0 +1,19 @@
+<div class="place-fields" data-lat="<%= place?.lat %>" data-lng="<%= place?.lng %>">
+  <div class="place-search">
+    <label>Search for a street, village, locality or landmark
+      <input name="location" value="<%= place?.locationLabel || (place?.query?.startsWith('@') ? place.area : place?.query) %>" placeholder="Kothrud, Pune, India" maxlength="180" autocomplete="off" <%= mandatory ? "required" : "" %>>
+    </label>
+    <input type="hidden" name="selectedPoint" value="<%= place?.query?.startsWith('@') ? place.query : '' %>">
+    <div class="place-options" role="listbox" aria-label="Suggested places" hidden></div>
+  </div>
+  <div class="place-actions">
+    <button type="button" class="find-place">Show on map</button>
+    <button type="button" class="adjust-place" hidden>Adjust pin</button>
+  </div>
+  <iframe class="place-satellite" title="Google Maps satellite preview" loading="lazy" allowfullscreen hidden></iframe>
+  <div class="place-map" aria-label="Delivery location map" hidden></div>
+  <small class="place-result" role="status"><%= place?.area || "Enter a location to preview the delivery pin." %></small>
+  <label>Flat, building and street
+    <input name="address" value="<%= place?.address %>" placeholder="Flat 4, Rose Apartments, Main Road" autocomplete="address-line1" minlength="3" maxlength="340" <%= mandatory ? "required" : "" %>>
+  </label>
+</div>
