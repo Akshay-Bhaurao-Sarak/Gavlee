@@ -219,14 +219,6 @@ body {
     color: #25251f;
     font-size: 1.45rem;
 }
-.cart-checkout-note {
-    width: 100%;
-    margin: .3rem 0 1.2rem;
-    color: #69675f;
-    font-size: .9rem;
-    white-space: nowrap;
-    text-align: left;
-}
 .cart-actions {
     display: flex;
     align-items: center;
@@ -270,13 +262,6 @@ body {
     background: #dc7410;
     border-color: #dc7410;
     color: #fff;
-}
-.cart-payment-message {
-    width: min(100%, 310px);
-    margin: .8rem 0 0;
-    color: #8b5b17;
-    font-size: .8rem;
-    text-align: right;
 }
 .cart-empty {
     display: grid;
@@ -405,41 +390,6 @@ body {
 }
 
 
-.checkout-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: .9rem;
-}
-.checkout-fields label {
-    display: grid;
-    gap: .4rem;
-    color: #555146;
-    font-size: .8rem;
-    font-weight: 700;
-}
-.checkout-fields label small {
-    display: inline;
-    color: #817d72;
-    font-size: .7rem;
-    font-weight: 400;
-}
-.checkout-fields input, .checkout-fields textarea {
-    width: 100%;
-    min-height: 2.7rem;
-    padding: .65rem .75rem;
-    border: 1px solid #dcd6c9;
-    border-radius: .45rem;
-    background: #fff;
-    color: #25251f;
-    font: inherit;
-    font-weight: 400;
-}
-.checkout-fields textarea {
-    resize: vertical;
-}
-.delivery-address-field {
-    grid-column: 1 / -1;
-}
 .delivery-address-options > p {
     margin: 0;
     color: #77736a;
@@ -610,39 +560,6 @@ body {
     display: block;
     max-width: 100%;
 }
-.account-form {
-    display: grid;
-    gap: 1rem;
-    max-width: 620px;
-    padding: clamp(1rem, 3vw, 2rem);
-    border: 1px solid #e0dacb;
-    border-radius: 1rem;
-    background: #fffdf8;
-}
-.account-form label {
-    display: grid;
-    gap: .4rem;
-    color: #555146;
-    font-size: .8rem;
-    font-weight: 700;
-}
-.account-form input, .account-form textarea {
-    width: 100%;
-    padding: .65rem .75rem;
-    border: 1px solid #dcd6c9;
-    border-radius: .45rem;
-    background: #fff;
-    color: #25251f;
-    font: inherit;
-    font-weight: 400;
-}
-.account-form input:disabled {
-    background: #f3f0e8;
-    color: #77736a;
-}
-.account-form textarea {
-    resize: vertical;
-}
 @keyframes order-pop-in {
     from {
         opacity: 0;
@@ -679,13 +596,6 @@ body {
         display: block;
         margin: .15rem 0 0;
     }
-    .cart-checkout-note {
-        font-size: .72rem;
-        letter-spacing: -.02em;
-    }
-    .cart-payment-message {
-        width: 100%;
-    }
     .cart-actions {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -697,12 +607,6 @@ body {
     }
 }
 @media (max-width: 575.98px) {
-    .checkout-fields {
-        grid-template-columns: 1fr;
-    }
-    .delivery-address-field {
-        grid-column: auto;
-    }
     .order-success-card {
         padding: 1.5rem;
     }
@@ -1407,11 +1311,6 @@ font-weight:400 !important;
     font-weight: 400;
     color: #85692e;
 }
-.inventor-header a {
-    color: #205d3c;
-    font-weight: 700;
-    text-underline-offset: .3em;
-}
 .inventor-collage {
     position: relative;
     aspect-ratio: 1.35;
@@ -1465,7 +1364,6 @@ font-weight:400 !important;
     box-shadow: 0 8px 20px #0002;
 }
 .inventor-portrait {
-    position: relative;
     display: grid;
     place-items: center;
     aspect-ratio: 1;
@@ -1477,12 +1375,6 @@ font-weight:400 !important;
     background: linear-gradient(140deg,#fffaed,#eeddb9);
     color: var(--home-ink);
     font: italic clamp(3rem, 8vw, 6rem) Georgia, serif;
-}
-.inventor-portrait img {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
 }
 .inventor-brand { display: flex; align-items: center; gap: .8rem; font-size: .9rem; }
 .inventor-brand img { border-radius: 50%; border: var(--line); }
@@ -1504,7 +1396,7 @@ font-weight:400 !important;
 .inventor-details h3 { font-size: 1rem; font-weight: 800; margin-bottom: .3rem; }
 .inventor-details p { font-size: .95rem; color: #534e40; }
 .inventor-details p:last-child { margin-bottom: 0; }
-.inventor-recruiters { scroll-margin-top: 6rem; grid-column: 1 / -1; text-align: center; }
+.inventor-recruiters { grid-column: 1 / -1; text-align: center; }
 .inventor-recruiters ul, .inventor-links {
     display: flex;
     justify-content: center;
@@ -1534,7 +1426,6 @@ font-weight:400 !important;
     background: linear-gradient(#ffe5af,#c69c59);
     color: var(--home-ink);
 }
-.inventor-links a:hover { text-decoration: underline; }
 @media (max-width: 767px) {
     .inventor-header { grid-template-columns: 1fr; text-align: center; gap: 2rem; }
     .inventor-collage { width: min(100%, 320px); margin: auto; }
@@ -1630,29 +1521,6 @@ font-weight:400 !important;
 .home-button:hover {
     transform: translateY(-2px);
 }
-.home-hero-note {
-    display: flex;
-    align-items: center;
-    gap: .7rem;
-    margin-top: 3.2rem;
-    color: #716b5c;
-    font-family: Georgia, serif;
-    font-size: .82rem;
-    font-style: italic;
-    line-height: 1.4;
-}
-.home-note-mark {
-    display: grid;
-    width: 2.15rem;
-    height: 2.15rem;
-    place-items: center;
-    border: 1px solid #b6a779;
-    border-radius: 50%;
-    color: #806324;
-    font-family: Georgia, serif;
-    font-size: 1.1rem;
-    font-style: normal;
-}
 .home-hero-art {
     position: relative;
     display: grid;
@@ -1666,20 +1534,6 @@ font-weight:400 !important;
     height: 500px;
     object-fit: contain;
     filter: drop-shadow(0 18px 24px rgb(51 41 20 / 14%));
-}
-.home-hero-bottom {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    justify-content: space-between;
-    padding: .85rem max(calc((100vw - 1180px) / 2), 1.5rem);
-    border-top: 1px solid rgb(37 35 28 / 14%);
-    color: #706955;
-    font-size: .61rem;
-    font-weight: 800;
-    letter-spacing: .16em;
 }
 .home-categories, .home-story {
     width: min(1120px, 100%);
@@ -1700,10 +1554,6 @@ font-weight:400 !important;
     font-size: clamp(2rem, 4vw, 3.2rem);
     font-weight: 700;
     letter-spacing: -.06em;
-}
-.home-inline-link {
-    padding-bottom: .45rem;
-    border-bottom: 1px solid #b39245;
 }
 .home-category-grid {
     display: grid;
@@ -1767,9 +1617,6 @@ font-weight:400 !important;
     font-weight: 750;
     text-align: center;
 }
-.home-category-name b {
-    font-size: 1.1rem;
-}
 .home-story {
     position: relative;
     display: grid;
@@ -1790,18 +1637,6 @@ font-weight:400 !important;
     height: 300px;
     object-fit: cover;
     mix-blend-mode: normal;
-}
-.home-story-image span {
-    position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    padding: .65rem .75rem;
-    background: #1d1d19;
-    color: #f4eddb;
-    font-size: .59rem;
-    font-weight: 800;
-    letter-spacing: .12em;
-    line-height: 1.5;
 }
 .home-story-copy {
     max-width: 450px;
@@ -1832,17 +1667,6 @@ font-weight:400 !important;
 .home-story-copy .home-button-green:hover {
     background: #dc7410;
     color: #fff;
-}
-.home-story-aside {
-    position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    color: rgb(90 82 59 / 36%);
-    font-family: Georgia, serif;
-    font-size: .58rem;
-    letter-spacing: .16em;
-    line-height: 1.5;
-    text-align: right;
 }
 .home-endcap {
     position: relative;
@@ -1900,24 +1724,12 @@ font-weight:400 !important;
     .home-hero h1 {
         font-size: clamp(3rem, 12vw, 4.7rem);
     }
-    .home-hero-note {
-        margin-top: 1.7rem;
-    }
-    .home-hero-art {
-        min-height: 300px;
-        margin-top: .5rem;
-    }
     .home-hero-art {
         min-height: 360px;
+        margin-top: .5rem;
     }
     .home-art-main {
         height: 360px;
-    }
-    .home-hero-bottom {
-        padding-right: 1rem;
-        padding-left: 1rem;
-        font-size: .5rem;
-        letter-spacing: .1em;
     }
     .home-categories, .home-story {
         margin-bottom: 3.5rem;
@@ -1933,10 +1745,6 @@ font-weight:400 !important;
     .home-section-heading {
         gap: 1rem;
     }
-    .home-inline-link {
-        flex: 0 0 auto;
-        font-size: .72rem;
-    }
     .home-story {
         grid-template-columns: 1fr;
         gap: 1.5rem;
@@ -1945,9 +1753,6 @@ font-weight:400 !important;
     .home-story-image, .home-story-image img {
         min-height: 220px;
         height: 220px;
-    }
-    .home-story-aside {
-        display: none;
     }
 }
 @media (max-width: 390px) {

@@ -222,7 +222,6 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
         res.json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
     } catch (error) { next(error); }
 });
-app.get("/checkout/online", (req, res) => res.redirect("/cart"));
 
 // Product catalog and management
 const catalogPositions = new Map(
