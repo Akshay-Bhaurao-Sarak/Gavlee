@@ -1,9 +1,5 @@
 <% layout("/layouts/boilerplate") %>
 <%
-    // Use public paths like /images/akshay.jpg and /resume.pdf, or full URLs.
-    const photo = "";
-    const resume = "";
-    const linkedin = "";
     const description = "I built Gavlee to make ordering from a local dairy as simple as stopping by the counter.";
 %>
 <main class="gavlee-home inventor-page">
@@ -12,7 +8,6 @@
       <div>
         <p class="home-kicker">GAVLEE · COLLEGE CAPSTONE PROJECT</p>
         <h1>Meet the<br><em>inventor.</em></h1>
-        <a href="#recruiters">For recruiters ↓</a>
       </div>
       <div class="inventor-collage" aria-hidden="true">
         <img src="/images/Evening%20dairy%20market%20checkout.png" alt="">
@@ -21,11 +16,7 @@
     </header>
     <div class="inventor-profile">
       <div class="inventor-portrait">
-        <% if (photo) { %>
-          <img src="<%= photo %>" alt="Akshay S.">
-        <% } else { %>
-          <span aria-hidden="true">AS</span>
-        <% } %>
+        <span aria-hidden="true">AS</span>
       </div>
       <div>
         <h2>Akshay S.</h2>
@@ -52,7 +43,7 @@
         <h3>Check the details</h3>
         <p>A cart can sit open while the catalog changes. Gavlee checks pickup availability again before checkout.</p>
       </section>
-      <section class="inventor-recruiters" id="recruiters">
+      <section class="inventor-recruiters">
         <h2>What I bring to a team</h2>
         <ul>
           <li><i class="fa-solid fa-code" aria-hidden="true"></i> Full-stack development</li>
@@ -65,10 +56,8 @@
     <div class="inventor-bottom">
       <p><strong>Tech stack</strong> &nbsp; Node.js · Express · MongoDB · EJS · Bootstrap · Git</p>
       <div class="inventor-links">
-        <% if (resume) { %><a href="<%= resume %>">View my résumé</a><% } %>
         <a href="https://github.com/Akshay-Bhaurao-Sarak">GitHub portfolio</a>
         <a href="https://github.com/Akshay-Bhaurao-Sarak/Gavlee">Gavlee source code</a>
-        <% if (linkedin) { %><a href="<%= linkedin %>">Connect on LinkedIn</a><% } %>
         <a href="/listings">Explore the store</a>
       </div>
     </div>

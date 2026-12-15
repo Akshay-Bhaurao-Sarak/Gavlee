@@ -2,3 +2,5 @@
 .gavlee-atlas-sync.json.*.tmp
 
 .env.local
+
+node_modules/
