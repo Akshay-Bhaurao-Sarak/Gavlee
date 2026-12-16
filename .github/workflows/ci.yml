@@ -1,0 +1,72 @@
+name: Gavlee CI Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-my-code:
+    runs-on: ubuntu-latest
+
+    env:
+      NODE_ENV: test
+      GAVLEE_TEST_PORT: 27017
+      MILK_TEST_PORT: 27017
+      RAZORPAY_WEBHOOK_SECRET: dummy_secret
+
+    steps:
+      - name: Download my code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Start temporary MongoDB replica set
+        run: |
+          docker run --detach --name gavlee-test-mongodb \
+            --publish 27017:27017 \
+            mongo:7 --replSet rs0 --bind_ip_all
+
+          ready=false
+          for attempt in {1..30}; do
+            if docker exec gavlee-test-mongodb mongosh --quiet --eval \
+              'quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs gavlee-test-mongodb
+            exit 1
+          fi
+
+          docker exec gavlee-test-mongodb mongosh --quiet --eval \
+            'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          primary=false
+          for attempt in {1..30}; do
+            if docker exec gavlee-test-mongodb mongosh --quiet --eval \
+              'quit(rs.status().myState === 1 ? 0 : 1)' >/dev/null 2>&1; then
+              primary=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$primary" != true ]]; then
+            docker logs gavlee-test-mongodb
+            exit 1
+          fi
+
+      - name: Run tests
+        run: node --test
