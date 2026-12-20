@@ -1,3 +1,4 @@
+const validate = require("./utils/validation");
 const express = require("express");
 const app = express();
 const mongoose = require("mongoose");
@@ -10,18 +11,42 @@ const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
 const crypto = require("crypto");
+const { reserveStock, releaseStock, commitStock, StockError } = require("./utils/inventory");
+const catalog = require("./utils/catalog");
+app.locals.availableStock = catalog.available;
 const DELIVERY_FEE = 80;
 const razorpay = require("./routes/razorpay");
 
 let mongoConnection;
 const production = process.env.NODE_ENV === "production";
 
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
+const morgan = require("morgan");
+
+if (process.env.RAILWAY_ENVIRONMENT_ID) app.set("trust proxy", 1);
+app.use(helmet({
+    // Existing checkout and map templates depend on inline scripts and external resources.
+    contentSecurityPolicy: false,
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+    strictTransportSecurity: production,
+}));
+if (production) app.use(morgan(":method :status :response-time ms"));
+app.post(["/account/login", "/account/signup", "/account/profile", "/account/track"], rateLimit({
+    windowMs: 60_000,
+    limit: 15,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: "Please try again in a minute.",
+}));
+
 async function connectToDatabase() {
     // Share the connection attempt across requests and clear it on failure so a later request can retry.
     mongoConnection ??= mongoose.connect(databaseUri(), {
         dbName: databaseName,
         serverSelectionTimeoutMS: 5000,
-    }).then(() => {
+    }).then(async () => {
+        await catalog.rebuild();
         console.log("MongoDB connected.");
     }).catch(error => {
         mongoConnection = undefined;
@@ -78,7 +103,16 @@ app.get("/health", (req, res) => {
 // Catalog, account and order routes need MongoDB even for guest requests.
 const { outside, resolveLocation, checkoutAddress, formatAddress, LocationError } = require("./utils/location");
 const accounts = require("./routes/account");
+app.post("/account/:page", validate.account);
 app.use(["/listings", "/orders", "/account"], requireDatabase);
+// Serve suggestions before session middleware, including for signed-in users.
+app.get("/api/products/suggest", (req, res) => {
+    const q = req.query.q;
+    res.set("Cache-Control", "no-store").json(typeof q === "string" && q.length <= 100 ? catalog.search(q) : []);
+});
+app.get("/api/products/stock", (req, res) => {
+    res.set("Cache-Control", "no-store").json(catalog.stockLevels());
+});
 app.use(accounts.identify);
 app.use("/account", accounts.router);
 
@@ -87,7 +121,7 @@ app.get("/home", (req, res) => res.render("listings/home.ejs"));
 app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
 app.get("/cart", (req, res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
-app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) => {
+app.post("/cart/pickup-availability", validate.pickup, requireDatabase, async (req, res, next) => {
     try {
         const { ids } = req.body || {};
         if (!Array.isArray(ids)) return res.sendStatus(400);
@@ -97,10 +131,10 @@ app.post("/cart/pickup-availability", requireDatabase, async (req, res, next) =>
     } catch (error) { next(error); }
 });
 app.get("/outside-delivery-area", (req, res) => res.render("outside", { message: outside }));
-app.post("/locations", async (req, res) => {
+app.post("/locations", validate.location, async (req, res) => {
     res.json(await resolveLocation(req.body?.location));
 });
-app.post("/cart/address", async (req, res) => {
+app.post("/cart/address", validate.address, async (req, res) => {
     const place = await checkoutAddress(req.body || {}, res.locals.member);
     res.json({ address: formatAddress(place) });
 });
@@ -111,11 +145,42 @@ async function finishDrop(order) {
         { _id: order.account, "drop._id": order.temporaryDrop }, { $unset: { drop: 1 } }
     ).catch(error => console.error("Could not clear the temporary address", error.message));
 }
-app.post("/orders", async (req, res, next) => {
+function checkoutResponse(res, order, status = 200) {
+    const { reference, total, fulfillment, customer, razorpayOrderId } = order;
+    if (order.status === "pending") {
+        if (!razorpayOrderId) {
+            return res.set("Retry-After", "3").status(409).json({
+                error: "Checkout is pending. Retry this checkout shortly. If it persists, contact support with " + reference,
+            });
+        }
+        return res.status(status).json({ online: true, keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId, reference, total, customer });
+    }
+    return res.status(status).json({ reference, total, fulfillment });
+}
+
+app.post("/orders", validate.order, async (req, res, next) => {
     try {
         const { items, fulfillment: defaultFulfillment, paymentMethod } = req.body || {};
         if (!Array.isArray(items) || !items.length || items.length > 50) return res.status(400).json({ error: "Your cart is empty or too large." });
         const { member } = res.locals;
+        const key = req.get("Idempotency-Key");
+        if ((paymentMethod === "online" || key !== undefined) && !/^[a-zA-Z0-9_-]{16,128}$/.test(key || "")) {
+            return res.status(400).json({ error: "Supply a valid Idempotency-Key for checkout." });
+        }
+        const digest = value => crypto.createHash("sha256").update(value).digest("hex");
+        const checkoutKey = key && digest(key);
+        const checkoutHash = key && digest(JSON.stringify([member?._id, req.body]));
+        function replay(existing) {
+            if (existing.checkoutHash !== checkoutHash) {
+                return res.status(409).json({ error: "This checkout key belongs to a different request." });
+            }
+            return checkoutResponse(res, existing);
+        }
+        await Order.init();
+        if (checkoutKey) {
+            const existing = await Order.findOne({ checkoutKey });
+            if (existing) return replay(existing);
+        }
         const customerName = member?.name || "Gavlee customer";
         const customerPhone = member?.phone || "";
         const customerEmail = member?.email || "";
@@ -157,50 +222,77 @@ app.post("/orders", async (req, res, next) => {
         const place = hasDelivery ? await checkoutAddress(req.body, member) : null;
         const deliveryAddress = formatAddress(place);
         const shipping = hasDelivery ? DELIVERY_FEE : 0;
-        let reference;
+        const keyId = process.env.RAZORPAY_KEY_ID;
+        const keySecret = process.env.RAZORPAY_KEY_SECRET;
+        if (paymentMethod === "online" && (!keyId || !keySecret)) {
+            return res.status(503).json({ error: "Online payment is not ready yet." });
+        }
+        const total = Math.round((subtotal + gst + shipping) * 100) / 100;
+        // Only the winner of the unique insert may contact Razorpay.
         let order;
-        // Retry if the generated reference collides with an existing order.
         for (let attempt = 0; attempt < 3; attempt++) {
-            reference = `REF${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
             try {
-                const total = Math.round((subtotal + gst + shipping) * 100) / 100;
-                const orderData = {
-                    account: member?._id, reference, items: orderItems,
+                order = await Order.create({
+                    account: member?._id, checkoutKey, checkoutHash, items: orderItems,
+                    reference: `REF${crypto.randomBytes(8).toString("hex").toUpperCase()}`,
                     customer: { name: customerName, phone: customerPhone, email: customerEmail },
                     fulfillment, address: deliveryAddress,
                     temporaryDrop: hasDelivery ? member?.drop?._id : undefined,
                     deliveryPoint: place ? { lat: place.lat, lng: place.lng } : undefined,
                     paymentMethod, subtotal, gst, shipping, total,
-                    status: paymentMethod === "online" ? "pending" : "placed",
-                };
-                // Save online orders as pending until Razorpay confirms the payment.
-                if (paymentMethod === "online") {
-                    const keyId = process.env.RAZORPAY_KEY_ID;
-                    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-                    if (!keyId || !keySecret) return res.status(503).json({ error: "Online payment is not ready yet. Add the Razorpay keys to the server environment." });
-                    const razorpayResponse = await fetch("https://api.razorpay.com/v1/orders", {
-                        method: "POST",
-                        headers: { "Authorization": `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`, "Content-Type": "application/json" },
-                        // Razorpay expects amounts in paise.
-                        body: JSON.stringify({ amount: Math.round(total * 100), currency: "INR", receipt: reference, notes: { gavlee_reference: reference } }),
-                    });
-                    const razorpayOrder = await razorpayResponse.json();
-                    if (!razorpayResponse.ok) return res.status(502).json({ error: razorpayOrder.error?.description || "Could not start online payment. Please try again." });
-                    orderData.razorpayOrderId = razorpayOrder.id;
-                    order = await Order.create(orderData);
-                    return res.status(201).json({ online: true, keyId, razorpayOrderId: razorpayOrder.id, reference, total, customer: order.customer });
-                }
-                order = await Order.create(orderData);
+                    status: "pending",
+                });
                 break;
-            } catch (error) { if (error.code !== 11000) throw error; }
+            } catch (error) {
+                if (error.code !== 11000) throw error;
+                if (error.keyPattern?.checkoutKey) {
+                    const existing = await Order.findOne({ checkoutKey });
+                    if (existing) return replay(existing);
+                    return res.status(409).json({ error: "Checkout was interrupted. Please retry." });
+                }
+                if (!error.keyPattern?.reference || attempt === 2) throw error;
+            }
         }
-        if (!order) return res.status(500).json({ error: "Could not create an order reference. Please try again." });
-        await finishDrop(order);
-        res.status(201).json({ reference: order.reference, total: order.total, fulfillment: order.fulfillment });
+        await reserveStock(order);
+        if (paymentMethod === "online") {
+            const { reference } = order;
+            // Never repeat an ambiguous upstream request after a timeout.
+            let rejected = false;
+            try {
+                const response = await fetch("https://api.razorpay.com/v1/orders", {
+                    method: "POST", signal: AbortSignal.timeout(15000),
+                    headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({ amount: Math.round(total * 100), currency: "INR", receipt: reference, notes: { gavlee_reference: reference } }),
+                });
+                rejected = [400, 401, 403, 422].includes(response.status);
+                if (!rejected) {
+                    const provider = await response.json();
+                    if (!response.ok || typeof provider.id !== "string" || !provider.id) {
+                        throw new Error("Razorpay order creation failed with HTTP " + response.status);
+                    }
+                    order.razorpayOrderId = provider.id;
+                    await order.save();
+                }
+            } catch (error) {
+                console.error("Check Razorpay receipt", reference, error.message);
+                await commitStock(order);
+                return res.status(502).json({ error: "Could not confirm payment setup. Contact support with " + reference });
+            }
+            if (rejected) {
+                await releaseStock(order);
+                return res.status(502).json({ error: "Payment setup was rejected. Please retry later." });
+            }
+        } else {
+            order.status = "placed";
+            await order.save();
+        }
+        await commitStock(order);
+        if (paymentMethod !== "online") await finishDrop(order);
+        return checkoutResponse(res, order, 201);
     } catch (error) { next(error); }
 });
 // Verify the checkout signature and confirm capture with Razorpay before placing the order.
-app.post("/orders/razorpay/verify", async (req, res, next) => {
+app.post("/orders/razorpay/verify", validate.payment, async (req, res, next) => {
     try {
         const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
         const secret = process.env.RAZORPAY_KEY_SECRET;
@@ -208,6 +300,7 @@ app.post("/orders/razorpay/verify", async (req, res, next) => {
         if (!razorpay.validSignature(`${razorpayOrderId}|${razorpayPaymentId}`, razorpaySignature, secret)) {
             return res.status(400).json({ error: "Payment verification failed." });
         }
+        await Order.init();
         const order = await Order.findOne({ razorpayOrderId, paymentMethod: "online" });
         if (!order) return res.status(404).json({ error: "The pending order could not be found." });
         const keyId = process.env.RAZORPAY_KEY_ID;
@@ -233,8 +326,10 @@ function catalogPosition(listing) {
 }
 
 app.get("/listings", async (req, res) => {
-    const allListings = await Listing.find({}).sort({ _id: 1 });
-    allListings.sort((first, second) => catalogPosition(first) - catalogPosition(second));
+    const allListings = await catalog.cached("all", async () => {
+        const listings = await Listing.find({}).sort({ _id: 1 });
+        return listings.sort((first, second) => catalogPosition(first) - catalogPosition(second));
+    });
     res.render("./listings/index.ejs", { allListings });
 });
 
@@ -245,12 +340,74 @@ app.get("/listings/new", (req, res) => {
 
 app.get("/listings/:id", async (req, res) => {
     let { id } = req.params;
-    const listing = await Listing.findById(id);
+    if (!mongoose.isObjectIdOrHexString(id)) return res.sendStatus(404);
+    const listing = await catalog.cached(id.toLowerCase(), () => Listing.findById(id));
+    if (!listing) return res.sendStatus(404);
     res.render("listings/show.ejs", { listing });
 });
 
-app.post("/listings", async (req, res) => {
-    const listingData = { ...req.body.listing };
+// Keep inventory and MongoDB update operators out of general product edits.
+function productFields(input) {
+    const fields = ["title", "description", "image", "price", "Nutrients", "bestBefore", "hasFlavours", "flavourOptions", "storePickup"];
+    return Object.fromEntries(fields.filter(field => Object.hasOwn(input, field)).map(field => [field, input[field]]));
+}
+
+app.post("/listings/:id/batches", validate.batch, async (req, res) => {
+    if (!res.locals.member?.isStaff) return res.sendStatus(403);
+    const { id } = req.params;
+    const product = await Listing.findById(id);
+    if (!product) return res.sendStatus(404);
+    const { action, expiry, code, units } = req.body;
+    const quantity = Number(units);
+    let change;
+    if (action === "discard") {
+        const batch = product.batches.id(req.body.batch);
+        if (!batch || batch.expiresAt > new Date()) return res.sendStatus(400);
+        change = { $pull: { batches: { _id: batch._id } }, $inc: { stock: -batch.units, __v: 1 } };
+    } else {
+        // The printed date is the final usable day in India.
+        const end = new Date(expiry + "T23:59:59.999+05:30");
+        if (!["restock", "label"].includes(action) || !require("./jobs/milk").validDay(expiry) ||
+            end <= new Date() || !Number.isSafeInteger(quantity * 2) || quantity <= 0 ||
+            typeof code !== "string" || !code.trim() || code.length > 50)
+            return res.status(400).send("Enter a batch code, a positive quantity and a valid expiry date.");
+        if (product.batches.some(batch => batch.code === code.trim()))
+            return res.status(409).send("This batch code is already in use.");
+        const undated = product.stock - product.batches.reduce((sum, b) => sum + b.units, 0);
+        if (action === "label" && quantity > undated) return res.status(409).send("Insufficient undated stock.");
+        change = {
+            $push: { batches: { code: code.trim(), expiresAt: end, units: quantity } },
+            $inc: { stock: action === "restock" ? quantity : 0, __v: 1 },
+        };
+    }
+    const result = await Listing.updateOne({ _id: id, __v: product.__v ?? null, "stockHolds.0": { $exists: false } }, change);
+    if (!result.modifiedCount) return res.status(409).send("Stock changed. Reload before adjusting batches.");
+    await catalog.stockChanged(id);
+    res.redirect(303, `/listings/${id}/edit`);
+});
+
+app.post("/listings/:id/stock", validate.stock, async (req, res) => {
+    if (!res.locals.member?.isStaff) return res.sendStatus(403);
+    const { stock, previous } = req.body || {};
+    const valid = value => /^\d+(\.5)?$/.test(String(value)) && Number.isSafeInteger(Number(value) * 2);
+    if (!valid(stock) || !valid(previous)) return res.status(400).send("Use non-negative quantities in steps of 0.5.");
+    const expected = Number(previous);
+    const product = await Listing.findById(req.params.id);
+    if (!product) return res.sendStatus(404);
+    if (Number(stock) < product.batches.reduce((sum, b) => sum + b.units, 0))
+        return res.status(409).send("The total cannot be below the quantity in dated batches.");
+    const result = await Listing.updateOne({
+        _id: req.params.id, __v: product.__v ?? null,
+        stock: expected === 0 ? { $in: [0, null] } : expected,
+        "stockHolds.0": { $exists: false },
+    }, { $set: { stock: Number(stock) }, $inc: { __v: 1 } });
+    if (!result.matchedCount) return res.status(409).send("Stock changed. Reload the product before adjusting it.");
+    await catalog.stockChanged(req.params.id);
+    res.redirect(303, `/listings/${req.params.id}/edit`);
+});
+
+app.post("/listings", validate.product, async (req, res) => {
+    const listingData = productFields(req.body.listing || {});
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
     if (listingData.image && !/^https?:\/\//i.test(listingData.image)) {
@@ -260,8 +417,14 @@ app.post("/listings", async (req, res) => {
     listingData.flavourOptions = listingData.hasFlavours ? parseFlavourOptions(listingData.flavourOptions) : [];
     listingData.flavours = listingData.flavourOptions.map(option => option.name);
     if (listingData.flavourOptions.length) listingData.price = String(listingData.flavourOptions[0].price);
+    if (res.locals.member?.isStaff && req.body.listing?.stock !== undefined) {
+        const stock = Number(req.body.listing.stock);
+        if (!Number.isSafeInteger(stock * 2) || stock < 0) return res.status(400).send("Use non-negative quantities in steps of 0.5.");
+        listingData.stock = stock;
+    }
     const newListing = new Listing(listingData);
     await newListing.save();
+    await catalog.rebuild();
     res.redirect("/listings");
 });
 
@@ -271,9 +434,9 @@ app.get("/listings/:id/edit", async (req, res) => {
     res.render("listings/edit.ejs", { listing });
 });
 
-app.put("/listings/:id", async (req, res) => {
+app.put("/listings/:id", validate.product, async (req, res) => {
     let { id } = req.params;
-    const listingData = { ...req.body.listing };
+    const listingData = productFields(req.body.listing || {});
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
     if (listingData.image && !/^https?:\/\//i.test(listingData.image)) {
@@ -284,17 +447,19 @@ app.put("/listings/:id", async (req, res) => {
     listingData.flavours = listingData.flavourOptions.map(option => option.name);
     if (listingData.flavourOptions.length) listingData.price = String(listingData.flavourOptions[0].price);
     await Listing.findByIdAndUpdate(id, listingData);
+    await catalog.rebuild();
     res.redirect("/listings");
 });
 
 app.delete("/listings/:id", async (req, res) => {
     let { id } = req.params;
-    let deletedListing = await Listing.findByIdAndDelete(id);
-    console.log(deletedListing);
+    await Listing.findByIdAndDelete(id);
+    await catalog.rebuild();
     res.redirect("/listings");
 });
 
 app.use((error, req, res, next) => {
+    if (error instanceof StockError) return res.status(409).json({ error: error.message });
     if (error instanceof LocationError) return res.status(error.status).json({ error: error.message });
     next(error);
 });
@@ -317,6 +482,12 @@ async function startServer() {
         };
         void scheduleSync();
     }
+
+    const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+    app.locals.milkEnabled = process.env.MILK_SCHEDULER !== "off" &&
+        Boolean(topology.setName || topology.msg === "isdbgrid");
+    if (app.locals.milkEnabled) require("./jobs/milk").startScheduler();
+    else console.warn("Automatic milk deliveries disabled. Enable the scheduler on a MongoDB replica set or sharded cluster.");
 
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Server is listening to port ${PORT}`);

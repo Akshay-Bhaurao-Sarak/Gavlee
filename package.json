@@ -1,25 +1,56 @@
 {
-  "name": "major-project",
+  "name": "gavlee-dairy-ecommerce",
   "version": "1.0.0",
-  "description": "",
+  "description": "Dairy e-commerce platform with customer and staff portals, delivery tracking and scheduled milk orders.",
   "main": "app.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env app.js",
     "db:shell": "node --env-file-if-exists=.env init/open-database-shell.js",
     "dev": "nodemon --ignore .gavlee-atlas-sync.json --exec \"node --env-file-if-exists=.env\" app.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test",
+    "lint": "eslint app.js routes models jobs utils test scripts",
+    "format": "prettier --write app.js routes models jobs utils test scripts"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "nodejs",
+    "express",
+    "mongodb",
+    "ecommerce",
+    "dairy"
+  ],
+  "author": "Akshay Bhaurao Sarak",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
-    "ejs": "^7.0.2",
+    "ejs": "^3.1.10",
     "ejs-mate": "^4.0.0",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "leaflet": "^1.9.4",
     "method-override": "^3.0.0",
     "mongodb": "^7.9.1",
-    "mongoose": "^9.12.1"
+    "mongoose": "^9.12.1",
+    "morgan": "^1.12.1",
+    "node-cron": "^4.6.0",
+    "zod": "^4.6.7"
+  },
+  "homepage": "https://gavlee-production.up.railway.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Akshay-Bhaurao-Sarak/Gavlee.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Akshay-Bhaurao-Sarak/Gavlee/issues"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "nodemon": "3.1.11",
+    "prettier": "^3.10.3"
   }
 }

@@ -28,6 +28,13 @@
     font-size: .93rem;
     z-index: 2;
 }
+.account-guest-avatar {
+    display: block;
+    margin: .75rem auto .5rem;
+    padding: 2px;
+    border: 1px solid #d7b56e;
+    border-radius: 50%;
+}
 .account-popover a, .account-popover button {
     display: flex;
     align-items: center;

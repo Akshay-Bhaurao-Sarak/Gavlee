@@ -8,6 +8,8 @@
     font-weight: 700;
 }
 
+.stock-badge:empty { display: none; }
+
 .listing-card > .stock-badge {
     position: absolute;
     top: .9rem;
@@ -15,11 +17,12 @@
     box-shadow: 0 2px 8px #321c1426;
 }
 
-.listing-card-actions .stock-note {
-    grid-column: 1 / -1;
-    align-content: center;
-    min-height: 2.35rem;
-    margin: 0;
-    color: #6d5041;
-    font-size: .85rem;
+[data-stock]:not([data-stock="0"]) .stock-badge {
+    background: #fff0cd;
+    color: #714807;
+}
+
+.listing-quantity-picker button:disabled {
+    opacity: .45;
+    cursor: default;
 }

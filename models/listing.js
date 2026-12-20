@@ -23,6 +23,13 @@ const listingSchema = new Schema({
     storePickup: { type: Boolean, default: false },
     image: String,
     price: String,
+    stock: { type: Number, default: 0, min: 0, validate: value => Number.isSafeInteger(value * 2) },
+    batches: [{
+        code: { type: String, required: true },
+        units: { type: Number, min: 0, required: true },
+        expiresAt: { type: Date, required: true },
+    }],
+    stockHolds: { type: [Schema.Types.ObjectId], default: undefined, select: false },
     Nutrients: String,
     bestBefore: { type: String, trim: true },
 });

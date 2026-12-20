@@ -304,28 +304,35 @@
     // Send product selections so the server can calculate the final total from catalog prices.
     async function createOrder(paymentMethod) {
       const cart = readCart();
+      const body = JSON.stringify({
+        items: cart.map(item => ({
+          id: item.id,
+          flavour: item.flavour || "",
+          quantity: Math.max(1, Number(item.quantity) || 1),
+          fulfillment: fulfillmentFor(item),
+        })),
+        paymentMethod,
+        ...addressData(),
+      });
+      // Keep the same key across reloads, dismissals and lost responses.
+      const owner = "<%= member ? member._id : 'guest' %>";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner + body));
+      const storageKey = "gavleeCheckout:" + Array.from(new Uint8Array(digest)).join("-");
+      const requestKey = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+      sessionStorage.setItem(storageKey, requestKey);
       const response = await fetch("/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: cart.map(item => ({
-            id: item.id,
-            flavour: item.flavour || "",
-            quantity: Math.max(1, Number(item.quantity) || 1),
-            fulfillment: fulfillmentFor(item),
-          })),
-          paymentMethod,
-          ...addressData(),
-        }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
+        body,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not place this order.");
-      return data;
+      return { ...data, storageKey };
     }
 
     document.getElementById("closeSuccess").addEventListener("click", () => { window.location.href = "/listings"; });
 
-    function showConfirmation(order) {
+    function showConfirmation(order, storageKey) {
       const pickup = order.fulfillment === "pickup";
       const mixed = order.fulfillment === "mixed";
       document.getElementById("successKicker").textContent = mixed ? "HOME DELIVERY AND STORE PICKUP"
@@ -350,6 +357,7 @@
         ? "Scan this QR code when collecting your items from the store. Thank you."
         : `Order total: ₹${rupees(order.total)}. Please keep this reference for your records.`;
       localStorage.removeItem(key);
+      sessionStorage.removeItem(storageKey);
       if (countElement) { countElement.textContent = "0"; countElement.hidden = true; }
       <% if (member) { %>
       if (!pickup && !document.querySelector('#accountMenu a[href="/account/track"]')) {
@@ -397,7 +405,7 @@
                 });
                 const order = await verified.json();
                 if (!verified.ok) throw new Error(order.error || "Payment could not be confirmed.");
-                showConfirmation(order);
+                showConfirmation(order, result.storageKey);
               } catch (error) { errorElement.textContent = error.message; errorElement.hidden = false; }
               finally { submitButton.disabled = false; }
             },
@@ -410,7 +418,7 @@
           });
           checkout.open();
         } else {
-          showConfirmation(result);
+          showConfirmation(result, result.storageKey);
           submitButton.disabled = false;
         }
       } catch (error) {

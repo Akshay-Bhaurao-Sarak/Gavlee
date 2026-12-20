@@ -1,36 +1,68 @@
-
 <% layout("/layouts/boilerplate") %>
 <% block("head").append('<link rel="stylesheet" href="/css/stock.css">') %>
+<% const flavours = listing.getFlavourOptions();
+   const price = flavours[0]?.price ?? listing.price;
+   const stock = Math.max(0, Math.floor(availableStock(listing))); %>
 
-<body>
-    <h3>Listing Details:</h3>
+<main class="new-product-page product-detail">
+  <header class="new-product-heading">
+    <p class="new-product-eyebrow">GAVLEE • PRODUCT COLLECTION</p>
+    <h1><%= listing.title %></h1>
+  </header>
 
-    <ul>
-        <li><%= listing.title %></li>
-        <% if (listing.inStock === 0) { %>
-            <li><span class="stock-badge">Out of stock</span> Please check back soon for a restock.</li>
-        <% } %>
-        <li><%= listing.description %></li>
+  <section class="new-product-card" aria-labelledby="detailHeading">
+    <div class="new-product-card-heading">
+      <img class="new-product-mark" src="/logo.png" alt="Gavlee">
+      <div>
+        <h2 id="detailHeading">Product details</h2>
+        <p><%= listing.storePickup ? "Home Delivery / Pick Up from Store available" : "Home Delivery available" %></p>
+      </div>
+      <div class="detail-actions">
+        <a class="detail-back" href="/listings" aria-label="Return to All Products" title="Return to All Products">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 12H4m7-7-7 7 7 7"/>
+          </svg>
+        </a>
+        <a href="/listings/<%= listing.id %>/edit" class="btn btn-outline-light">Edit</a>
+      </div>
+    </div>
 
-        <li>
-            <img src="<%= listing.image %>"
-                 alt="<%= listing.title %>"
-                 class="listing-detail-image">
-        </li>
-
-        <li>Price: &#8377;<%= listing.price %></li>
-        <li><%= listing.Nutrients %></li>
-    </ul>
-
-    <br>
-
-    <a href="/listings/<%= listing._id %>/edit">Edit</a>
-
-    <br><br>
-
-    <%# Express method-override routes this POST to the DELETE handler. %>
-    <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE">
-        <button type="submit">Delete</button>
+    <form class="new-product-form" id="productPurchase" data-id="<%= listing.id %>" data-title="<%= listing.title %>"
+      data-image="<%= listing.image %>" data-price="<%= price %>" data-product-id="<%= listing.id %>" data-stock="<%= stock %>">
+      <div class="new-product-fields">
+        <img src="<%= listing.image || '/logo.png' %>" alt="<%= listing.title %>" class="listing-detail-image">
+        <div class="detail-copy">
+          <strong class="detail-price" id="unitPrice">₹<%= price %></strong>
+          <%- include("../includes/stockCount", { stock }) %>
+          <% if (listing.description) { %><p><%= listing.description %></p><% } %>
+          <% if (listing.Nutrients) { %><h3>Nutrients</h3><p><%= listing.Nutrients %></p><% } %>
+          <% if (listing.bestBefore) { %><h3>Best before</h3><p><%= listing.bestBefore %></p><% } %>
+          <% if (flavours.length) { %>
+            <label for="detailFlavour">Flavour</label>
+            <select id="detailFlavour" class="form-select">
+              <% for (const option of flavours) { %>
+                <option value="<%= option.name %>" data-price="<%= option.price %>"><%= option.name %></option>
+              <% } %>
+            </select>
+          <% } %>
+        </div>
+      </div>
+      <div class="new-product-form-actions">
+        <div class="detail-quantity">
+          <span id="quantityLabel">Quantity</span>
+          <div class="quantity-stepper" role="group" aria-labelledby="quantityLabel">
+            <button type="button" class="quantity-decrease" aria-label="Decrease quantity" disabled>−</button>
+            <output class="quantity-value" aria-label="Quantity"><%= stock > 0 ? 1 : 0 %></output>
+            <button type="button" class="quantity-increase" aria-label="Increase quantity" <%= stock < 2 ? "disabled" : "" %>>+</button>
+          </div>
+        </div>
+        <button type="submit" class="btn new-product-submit" <%= stock < 1 ? "disabled" : "" %>>
+          Add to cart <span id="selectionTotal"></span>
+        </button>
+      </div>
+      <p role="status" class="detail-message"></p>
     </form>
-
-</body>
+  </section>
+</main>
+<script defer src="/js/product-detail.js"></script>
+<script defer src="/js/stock-count.js"></script>
