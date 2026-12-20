@@ -1,13 +1,49 @@
 # Gavlee
 ![Logo for brand](public/readmemd.png)
 
-🥛 **Gavlee is my ambitious brainchild and one of my major projects**, built with passion, creativity, and a vision to bring an idea to life. This repository will evolve with daily updates, improvements, and new ideas as I work towards making that vision a reality. 🚀
+Gavlee is a dairy-commerce application for browsing products, managing inventory, and placing delivery or pickup orders. The production site is [gavlee-production.up.railway.app](https://gavlee-production.up.railway.app).
 
-## Running the app
+## Architecture
 
-Checkout works with or without an account. MongoDB stores accounts, products and orders. Set `MONGODB_URI` if your database is not at `mongodb://127.0.0.1:27017/gavlee`, then run `npm run dev` or `npm start`.
+- **Web:** Express 5 serves EJS pages and static assets. `app.js` exposes the app and starts the HTTP server only when run directly.
+- **Data:** Mongoose models store accounts, listings, orders, stock batches, and subscription state in MongoDB.
+- **Catalog and inventory:** `utils/catalog.js` maintains an in-memory prefix Trie, bounded page cache, and stock-alert indexes. `utils/inventory.js` reserves stock and allocates earliest-expiring batches first.
+- **Background work:** `jobs/milk.js` runs scheduled subscription deliveries and monthly wallet cashback; these transactional jobs require a MongoDB replica set or sharded cluster.
+- **Payments:** Razorpay orders are created by the checkout flow. Signed webhooks and checkout verification confirm captures.
 
-Run `npm run db:shell` to open MongoShell on the same MongoDB connection and `gavlee` database as the app uses with those environment variables. For example, run `db.listings.find({ title: /^general 2$/i })` in the shell.
+## API overview
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Railway health check; reports database connectivity. |
+| `GET /api/products/suggest?q=...` | Search the in-memory product Trie. |
+| `GET /api/products/stock` | Read current indexed stock levels. |
+| `POST /locations`, `POST /cart/address` | Resolve and validate delivery locations. |
+| `POST /orders` | Create an idempotent delivery or pickup checkout. |
+| `POST /orders/razorpay/verify` | Verify a captured payment with Razorpay. |
+| `POST /api/webhooks/razorpay` | Validate Razorpay payment-captured webhooks. `/webhooks/razorpay` remains an alias. |
+| `/listings/*`, `/account/*` | Product and customer account pages and actions. |
+
+## Concurrency and payment security
+
+Checkout aggregates duplicate cart lines and uses a conditional MongoDB update that requires sufficient stock and the expected listing version. A reservation marker prevents duplicate deductions; failed multi-item reservations restore earlier stock changes. The integration test races 20 buyers for one unit and verifies exactly one checkout succeeds while 19 receive HTTP 409. Milk subscription debits and stock changes use MongoDB transactions.
+
+The product Trie returns up to five prefix matches in O(L) time for a query of length L. Min-heaps support earliest-expiry stock allocation and expiring/low-stock alerts.
+
+The Razorpay webhook verifies HMAC-SHA256 over the original request bytes before JSON parsing, then validates the capture and event ID before updating an order. Checkout verification also checks the provider's captured payment details against the saved order.
+
+## Local setup
+
+Requires Node.js 22.13+ (22.x) or 24+ and MongoDB. Install dependencies, set `MONGODB_URI` if MongoDB is not available at the local default, then start the app:
+
+```sh
+npm ci
+npm start
+```
+
+Run `npm test` to execute the Node.js suite. The account and payment integration tests connect to MongoDB at `127.0.0.1:27017` by default; `GAVLEE_TEST_PORT` selects another port. The milk transaction integration test also runs when `MILK_TEST_PORT` is set and requires a replica set. GitHub Actions provisions a temporary replica set and runs the tests on pushes to `main` and pull requests targeting `main`. Railway production tracks `main` with **Wait for CI** enabled.
+
+For development, use `npm run dev`. `npm run db:shell` opens MongoShell against the same connection and `gavlee` database.
 
 ### Local MongoDB changes and Atlas
 
@@ -25,7 +61,23 @@ Use the round avatar beside the cart to create an account or log in. Each accoun
 
 New accounts are customers. To enable the Store Dashboard, a database administrator can assign the role `staff` or `admin` to a trusted account in the `accounts` collection after independently checking its identity. The dashboard covers active order status updates, morning milk schedules and support reports. It does not replace the existing product routes or restrict their access.
 
-Milk schedules are handled manually by store staff. Notification preferences are saved without sending messages. The wallet displays the stored balance in rupees and saves only last-four payment reminders. Razorpay handles online checkout. There is no wallet funding, automatic billing or saved payment token integration.
+## Morning milk subscriptions
+
+Run the web service continuously with Node 22.13+ (22.x) or 24+ and a MongoDB replica set or sharded cluster. The scheduler starts with the application. Standalone MongoDB keeps manual schedules available and disables automated billing. Set `MILK_SCHEDULER=off` to disable it on a particular service, including development instances sharing a production database.
+
+Existing plans remain manual. Customers opt in under Milk Subscriptions and authorize a maximum price per litre for the selected `COW MILK` listing. One inventory unit equals one litre. Automatic subscriptions receive 3.5% off the regular catalog price per litre, rounded to the nearest paise. Delivery is included and the plan adds no other fees. Quantities range from 0.5 to 20 litres. A price increase above the approved rate requires a fresh approval. Set stock in the correct environment and fund the prepaid balance through your existing administrative process. The app has no wallet top-up integration. Payment reminders cannot be charged.
+
+Customers who select **Monthly wallet** also earn 5% cashback on successful subscription debits after the 3.5% discount. The plan renews by calendar month and supports both daily and alternate-day deliveries. Standard plans, manual schedules and individual purchases earn no cashback. Pausing or cancelling preserves cashback already earned.
+
+At midnight IST on the first day of the next month, the scheduler totals eligible paise per account and rounds the 5% credit once. An hourly scan and startup scan catch up missed months. The wallet credit, unique monthly receipt and settlement of the paid orders commit together. The wallet shows the latest 12 monthly credits.
+
+The [node-cron scheduler](https://nodecron.com/scheduling-options.html) scans every five minutes from 05:00 through 07:55 Asia/Kolkata and once at startup during that window. Daily and alternate-day plans use the start date as their anchor. Vacation mode and individual skipped dates leave the cadence unchanged. The worker reads the home address and ignores one-time drops.
+
+A [MongoDB transaction](https://mongoosejs.com/docs/transactions.html) commits the wallet debit in paise, milk stock deduction, run state and delivery order together. A unique account and delivery-date index protects against duplicate workers. Staff dispatch automatic subscriptions from active orders only. The wallet lists the last ten debits.
+
+Insufficient funds, unavailable stock and invalid delivery details retry after 15, 30 and 60 minutes, with no retries at or after 08:00. The account stores the latest outcome and next eligible attempt in `milkRun`. Uncommitted database failures remain eligible on the next scan. A missed morning is never billed retroactively.
+
+Set `MILK_TEST_PORT` to a local test replica set port and run `node --test test/milk.test.js` for transaction, concurrency and retry coverage. Without this variable only the calendar test runs in that file.
 
 Run `node --test test/account.test.js` with a local MongoDB instance listening on port 27017. Set `GAVLEE_TEST_PORT` to choose a different local port. The test creates and removes a separate, randomly named database.
 
@@ -39,10 +91,55 @@ For dragging directly on satellite imagery, enable the Google Maps JavaScript AP
 
 Gavlee sends locality searches and selected map coordinates to Photon for geocoding. Enter private building details in the separate street field. The server accepts locations resolved to India, and asks customers to retry ambiguous or unavailable searches. This is country-level validation, not proof of doorstep serviceability. Map search and tiles need an internet connection. For higher traffic, configure PHOTON_URL with a dedicated Photon server.
 
+## Catalog search and caching
+
+On All Products, type a product name or word prefix into the search bar below the carousel. Arrow keys move through results, Enter opens a product and Escape closes the suggestions. The server builds a trie at startup from listing titles and caches up to five distinct matches per prefix in catalog ID order. The seed title PANNER also matches paneer. The public `GET /api/products/suggest?q=pan` route runs before session lookup and reads only the trie. Prefix lookup takes O(L) time for L input characters. Network latency is separate.
+
+The catalog and product detail routes share a 100-entry Map LRU with a 60-second TTL. Only product data is cached. Account details and rendered HTML remain request-specific. In-app product creation, edits and deletion rebuild the search index and clear cached data. Inventory writes invalidate the affected listing and catalog. Checkout always reads fresh data. These indexes are process-local. Restart other instances after out-of-band catalog changes to refresh their search and alert indexes.
+
+## Inventory
+
+Staff can use Edit Product to **Date existing stock** without increasing the total, or **Add new stock** with a batch code, units and use-by date. The date is inclusive in India. Free-text shelf life does not supply a batch date. The total counts physical stock, including expired batches until staff discard them. Undated units are available after all usable dated units.
+
+Checkout and milk subscriptions use a min-heap over the current product batches to allocate earliest expiry first. Each order records its dated allocations for staff picking. Guarded writes reject concurrent batch changes and checkout rollback restores the original lots. Staff see expiring batches within 48 hours, expired batches awaiting disposal and products with five or fewer sellable units. The dashboard refreshes every 30 seconds while visible. Flash discounts require a staff decision and prices do not change automatically.
+
+
+Staff can enter available units on the Add Product and Edit Product pages. Counts are shared by flavours, pickup and delivery. Regular checkout uses whole units. Milk plans can reserve half litres. Missing counts default to zero. Set counts separately in each environment. Local catalog sync excludes stock and reservation markers so test inventory cannot overwrite Atlas counts.
+
+Checkout groups cart lines by product and uses a guarded MongoDB decrement for each listing. If a product runs short, the server returns HTTP 409 and restores earlier deductions using the pending order ID. Staff edits check the previous count to avoid overwriting concurrent sales.
+
+Stock is reserved before opening Razorpay. A definite setup rejection releases it. A pending, abandoned or uncertain payment keeps its allocation until reconciled. Check the provider receipt and rule out a later capture before releasing any such inventory. On standalone MongoDB a process crash can interrupt multi-product rollback. Inspect pending orders and matching listing `stockHolds` IDs before correcting counts. Each guard is atomic per product.
+
 ## Razorpay payment confirmation
 
 Set RAZORPAY_WEBHOOK_SECRET separately from RAZORPAY_KEY_SECRET in the server environment. In the Razorpay dashboard for the matching test or live mode, enable payment.captured for the public HTTPS URL ending in /api/webhooks/razorpay and enter the same webhook secret. The old /webhooks/razorpay URL remains supported. Configure just one URL per environment.
 
 Online checkout saves a pending order before opening Razorpay. A signed capture matching the amount, currency and provider order ID places it without a browser callback. The first capture event ID stays with the order in a unique sparse index. The checkout verification endpoint can also confirm a captured payment directly with Razorpay. Neither path credits a wallet. Forward the original JSON bytes and both Razorpay headers unchanged through any proxy.
 
+The webhook checks HMAC-SHA256 over the raw body against `X-Razorpay-Signature` before parsing JSON. Preserve `x-razorpay-event-id` too. See [Razorpay webhook validation](https://razorpay.com/docs/webhooks/validate-test/).
+
+Send a fresh random `Idempotency-Key` (UUID recommended, 16–128 letters, digits, underscores or hyphens) with each new `POST /orders`. Online orders require it. Legacy offline clients that omit it have no retry protection. The cart uses Web Crypto over HTTPS or localhost and keeps the key in session storage until confirmation. A different tab or cleared storage can start a separate checkout.
+
+Retry with exactly the same JSON and account. MongoDB reserves the hashed key before Razorpay order creation. A replay returns the saved checkout or the final confirmation if already paid. A changed request gets HTTP 409. A 409 with `Retry-After` means setup is still pending.
+
+If setup fails or times out, check the logged receipt reference in the matching Razorpay dashboard before retrying manually. The server keeps the reservation to prevent duplicate provider requests. If a provider order exists, verify the receipt, amount and INR currency before reconciling its ID with the pending record. Never mark it paid from the receipt alone.
+
 Run `node --test test/razorpay.test.js` with local MongoDB to test simulated payments. The test uses GAVLEE_TEST_PORT if set.
+
+## Security and development
+
+Copy `.env.example` to `.env` for local configuration. Keep credentials out of Git and configure production secrets in Railway. Rotate any credentials previously committed to the repository.
+
+### Authentication and payments
+
+- Passwords use Node's asynchronous scrypt with a fresh 16-byte salt per password. Login derives the key again and compares it with `timingSafeEqual`.
+- Login generates a random 32-byte token. The browser receives an HTTP-only, SameSite=Lax cookie marked Secure in production. MongoDB stores the SHA-256 digest and a seven-day expiry, so sessions survive restarts. Signing in replaces the previous session and logout clears it.
+- Checkout verifies the HMAC-SHA256 signature over `order_id|payment_id` with the API secret. The server retrieves the payment from Razorpay and checks both IDs, captured status, the amount in paise and INR currency. Webhooks use a separate secret and the raw request bytes.
+
+### HTTP middleware
+
+Zod checks request shapes on POST and PUT endpoints. Account forms use a shared scalar-field check plus route-specific business rules. Webhooks verify the raw signature before parsing the event. Each server process limits login, signup, profile and tracking POSTs to 15 combined requests per IP per minute. Helmet sets response headers with CSP disabled for the existing inline scripts and payment and map integrations. Production request logs record method, status and latency without URLs or request bodies.
+
+Checkout uses Node fetch to create Razorpay orders and retrieve payments directly. No SDK is required for these calls.
+
+Run `npm run lint` before submitting changes. Use `npm run format` to rewrite server and test files with Prettier. Run `npm audit` to review dependency advisories.

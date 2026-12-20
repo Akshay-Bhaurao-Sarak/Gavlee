@@ -1,6 +1,6 @@
 <details id="accountMenu" class="account-menu">
   <summary aria-label="Account menu" title="My account">
-    <img src="/images/account-avatar.svg" alt="" width="38" height="38">
+    <img src="/profile.png" alt="" width="38" height="38">
   </summary>
   <div class="account-popover">
     <% if (member) { %>
@@ -26,6 +26,7 @@
         <button><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>Log Out</button>
       </form>
     <% } else { %>
+      <img class="account-guest-avatar" src="/profile.png" alt="" width="88" height="88">
       <a href="/account/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
       <a href="/account/signup"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Account</a>
 

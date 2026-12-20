@@ -1,0 +1,2 @@
+<% const lowStockLimit = 10; %>
+<span class="stock-badge" aria-live="polite" data-limit="<%= lowStockLimit %>"><%= stock === 0 ? "Out of stock" : stock <= lowStockLimit ? "Limited stock available" : "" %></span>

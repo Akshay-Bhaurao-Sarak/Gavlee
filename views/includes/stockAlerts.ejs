@@ -1,0 +1,13 @@
+<h2>Urgent perishables</h2>
+<p>Review batches expiring within 48 hours for a flash discount. Expired stock is excluded from sales.</p>
+<% if (!inventory.urgent.length) { %><p>No urgent batches.</p><% } %>
+<% for (const lot of inventory.urgent) { %>
+  <p><a href="/listings/<%= lot.product %>/edit"><%= lot.title %> · <%= lot.code %></a>
+    · <%= lot.units %> units · <strong><%= lot.key <= Date.now() ? "Expired" : "Use by" %>
+    <%= new Date(lot.key).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) %></strong></p>
+<% } %>
+<h2>Low stock</h2>
+<% if (!inventory.low.length) { %><p>All products have more than 5 units available.</p><% } %>
+<% for (const item of inventory.low) { %>
+  <p><a href="/listings/<%= item.id %>/edit"><%= item.title %></a> · <%= item.key %> available</p>
+<% } %>

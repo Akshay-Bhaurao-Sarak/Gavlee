@@ -8,6 +8,13 @@ const bsonOptions = { promoteValues: false };
 const serialize = value => BSON.EJSON.stringify(value, { relaxed: false });
 const deserialize = value => BSON.EJSON.parse(value, { relaxed: false });
 
+// Local test counts and live stock reservations belong to separate databases.
+function syncFields(name, document) {
+    if (name !== "listings") return document;
+    const { stock, stockHolds, batches, ...catalog } = document;
+    return catalog;
+}
+
 async function readState() {
     try {
         return new Map(JSON.parse(await fs.readFile(statePath, "utf8")));
@@ -22,7 +29,7 @@ async function syncDocument(collection, before, after) {
     const previous = before && deserialize(before);
     const id = (desired || previous)._id;
     const existing = await collection.findOne({ _id: id }, bsonOptions);
-    const current = existing ? serialize(existing) : null;
+    const current = existing ? serialize(syncFields(collection.collectionName, existing)) : null;
     if (current === after) return true;
 
     if (!current && !before) {
@@ -37,8 +44,13 @@ async function syncDocument(collection, before, after) {
 
     // A separate Atlas edit takes priority until the conflict is reviewed.
     if (current !== before || !previous) return false;
-    const unchanged = { _id: id, $expr: { $eq: ["$$ROOT", { $literal: previous }] } };
+    const unchanged = { _id: id, $expr: { $eq: ["$$ROOT", { $literal: existing }] } };
     if (!desired) return (await collection.deleteOne(unchanged)).deletedCount === 1;
+    if (collection.collectionName === "listings") {
+        for (const field of ["stock", "stockHolds", "batches"]) {
+            if (Object.hasOwn(existing, field)) desired[field] = existing[field];
+        }
+    }
     return (await collection.replaceOne(unchanged, desired)).matchedCount === 1;
 }
 
@@ -80,7 +92,7 @@ async function syncGavlee() {
             for await (const document of source.collection(name).find({}, bsonOptions)) {
                 const key = JSON.stringify([name, serialize(document._id)]);
                 remaining.delete(key);
-                await apply(key, serialize(document));
+                await apply(key, serialize(syncFields(name, document)));
             }
             // A dropped collection is intentionally skipped because it isn't in the list above.
             for (const key of remaining) await apply(key, null);

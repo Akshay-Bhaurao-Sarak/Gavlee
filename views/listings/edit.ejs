@@ -16,6 +16,39 @@
       </div>
     </div>
 
+    <% if (member?.isStaff) { %>
+      <form method="POST" action="/listings/<%= listing._id %>/stock" class="new-product-form">
+        <div class="new-product-field">
+          <label for="product-stock" class="form-label">Total units including dated batches</label>
+          <input type="hidden" name="previous" value="<%= listing.stock %>">
+          <input id="product-stock" name="stock" value="<%= listing.stock %>" type="number" min="0" step="0.5" class="form-control" required>
+        </div>
+        <button class="btn btn-success" type="submit">Update stock</button>
+      </form>
+      <section class="my-4">
+        <h3>Stock batches</h3>
+        <p><%= availableStock(listing) %> available · <%= listing.stock - listing.batches.reduce((sum, b) => sum + b.units, 0) %> undated</p>
+        <% for (const batch of listing.batches) { if (!batch.units) continue; %>
+          <form method="post" action="/listings/<%= listing.id %>/batches" class="mb-2">
+            <strong><%= batch.code %></strong> · <%= batch.units %> units · Use by <%= batch.expiresAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) %>
+            <% if (batch.expiresAt <= new Date()) { %>
+              <input type="hidden" name="batch" value="<%= batch.id %>">
+              <button class="btn btn-outline-danger btn-sm" name="action" value="discard">Discard expired batch</button>
+            <% } %>
+          </form>
+        <% } %>
+        <form method="post" action="/listings/<%= listing.id %>/batches" class="row g-2 align-items-end">
+          <label class="col-md-4">Batch code<input class="form-control" name="code" required maxlength="50"></label>
+          <label class="col-md-3">Units<input class="form-control" name="units" type="number" step="0.5" min="0.5" required></label>
+          <label class="col-md-5">Use by (IST)<input class="form-control" name="expiry" type="date" required></label>
+          <div class="col-12 d-flex gap-2 flex-wrap">
+            <button class="btn btn-success" name="action" value="restock">Add new stock</button>
+            <button class="btn btn-outline-success" name="action" value="label">Date existing stock</button>
+          </div>
+        </form>
+      </section>
+    <% } %>
+
     <form method="POST" action="/listings/<%= listing._id %>?_method=PUT" class="new-product-form needs-validation">
       <div class="new-product-fields">
         <div class="new-product-field">

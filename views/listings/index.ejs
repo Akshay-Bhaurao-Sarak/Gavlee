@@ -14,15 +14,31 @@
     <button class="hero-arrow hero-next" type="button" aria-label="Next featured product">&#10095;</button>
   </section>
 
+  <div class="product-search" role="search">
+    <label for="productQuery">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="7.5"></circle><path d="m16 16 5 5"></path>
+      </svg>
+      <span class="visually-hidden">Search dairy products</span>
+    </label>
+    <input id="productQuery" type="search" role="combobox" aria-controls="productMatches" aria-expanded="false"
+      aria-autocomplete="list" placeholder="Search milk, paneer, ghee…" maxlength="100" autocomplete="off">
+    <div id="searchPanel" hidden>
+      <div id="productMatches" role="listbox" aria-label="Products"></div>
+      <small role="status"></small>
+    </div>
+  </div>
+  <script defer src="/js/product-search.js"></script>
+
   <h3 class="listings-heading">All Products</h3>
   <div id="products" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
     <% for(let listing of allListings) { %>
       <% const cardFlavours = listing.getFlavourOptions();
-         const soldOut = listing.inStock === 0; %>
+         const stock = Math.max(0, Math.floor(availableStock(listing))); %>
       <div class="col listing-column">
-        <div class="card listing-card">
+        <div class="card listing-card" data-product-id="<%= listing.id %>" data-stock="<%= stock %>">
           <img src="<%=listing.image%>" class="card-img-top listing-card-img" alt="<%= listing.title %>">
-          <% if (soldOut) { %><span class="stock-badge">Out of stock</span><% } %>
+          <%- include("../includes/stockCount", { stock }) %>
           <div class="card-body">
             <h5 class="card-title"><a href="/listings/<%= listing._id %>" class="text-decoration-none text-reset"><%= listing.title %></a></h5>
             <p class="card-text"><%= listing.description %></p>
@@ -40,7 +56,7 @@
                 <strong class="listing-flavour-price">₹<span class="product-flavour-price"><%= cardFlavours[0].price %></span></strong>
               </li>
             <% } else { %>
-              <li class="list-group-item">₹<%= listing.price %></li>
+              <li class="list-group-item text-end"><strong>₹<%= listing.price %></strong></li>
             <% } %>
             <% if (listing.bestBefore) { %>
               <li class="list-group-item"><strong>Use within</strong> <%= listing.bestBefore %></li>
@@ -48,20 +64,15 @@
           </ul>
           <div class="card-body listing-card-actions">
             <a href="/listings/<%= listing._id %>/edit" class="btn btn-info">Edit Product</a>
-            <% if (soldOut) { %>
-              <button type="button" class="btn btn-outline-secondary" disabled>Add to cart</button>
-              <p class="stock-note">Please check back soon for a restock.</p>
-            <% } else { %>
-            <button type="button" class="btn btn-success cart-add-button" data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
+            <button type="button" class="btn btn-success cart-add-button" <%= stock ? "" : "disabled" %> data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
             <div class="listing-quantity-picker" aria-label="Choose quantity">
               <span>Quantity</span>
               <div class="quantity-stepper">
                 <button type="button" class="quantity-decrease" aria-label="Decrease quantity" disabled>−</button>
                 <output class="quantity-value" aria-live="polite">0</output>
-                <button type="button" class="quantity-increase" aria-label="Increase quantity">+</button>
+                <button type="button" class="quantity-increase" aria-label="Increase quantity" <%= stock ? "" : "disabled" %>>+</button>
               </div>
             </div>
-            <% } %>
           </div>
         </div>
       </div>
@@ -153,7 +164,7 @@
       const products = Array.from(document.querySelectorAll(".cart-add-button"), button => {
         const card = button.closest(".listing-card");
         return {
-          button,
+          button, card,
           select: card.querySelector(".product-flavour-select"),
           output: card.querySelector(".quantity-value"),
           decrease: card.querySelector(".quantity-decrease"),
@@ -164,22 +175,26 @@
       const matchesSelection = (entry, id, flavour) => entry.id === id && (entry.flavour || "") === flavour;
       const quantityOf = item => Math.max(0, Number(item?.quantity) || 0);
 
+      const totalFor = (cart, id) => cart.reduce((sum, item) => sum + (item.id === id ? quantityOf(item) : 0), 0);
+
       // Use the saved cart to keep the product controls and navbar count in sync.
       const syncCart = () => {
         const cart = readCart();
         const count = cart.reduce((sum, item) => sum + quantityOf(item), 0);
         if (badge) { badge.textContent = count; badge.hidden = count === 0; }
-        products.forEach(({ button, select, output, decrease }) => {
+        products.forEach(({ button, card, select, output, decrease, increase }) => {
           const item = cart.find(entry => matchesSelection(entry, button.dataset.id, select?.value || ""));
           const quantity = quantityOf(item);
           output.textContent = quantity;
           decrease.disabled = quantity === 0;
           button.textContent = quantity > 0 ? "Added product" : "Add to cart";
-          button.disabled = quantity > 0;
+          const atLimit = totalFor(cart, button.dataset.id) >= Number(card.dataset.stock);
+          increase.disabled = atLimit || quantity >= 99;
+          button.disabled = quantity > 0 || atLimit;
         });
       };
 
-      products.forEach(({ button, select, decrease, increase }) => {
+      products.forEach(({ button, card, select, decrease, increase }) => {
         const updateQuantity = (change, onlyIfMissing = false) => {
           const { id, title, image } = button.dataset;
           const option = select?.selectedOptions[0];
@@ -187,6 +202,7 @@
           const cart = readCart();
           const index = cart.findIndex(entry => matchesSelection(entry, id, flavour));
           const current = quantityOf(cart[index]);
+          if (change > 0 && (current >= 99 || totalFor(cart, id) >= Number(card.dataset.stock))) return;
           const quantity = Math.max(0, current + change);
           if (quantity === current || (onlyIfMissing && current > 0)) return;
 
@@ -208,6 +224,7 @@
         increase.addEventListener("click", () => updateQuantity(1));
         decrease.addEventListener("click", () => updateQuantity(-1));
       });
+      document.addEventListener("stockchange", syncCart);
       window.addEventListener("pageshow", syncCart);
       window.addEventListener("storage", event => {
         if (event.key === cartKey || event.key === null) syncCart();
@@ -215,4 +232,5 @@
       syncCart();
     })();
   </script>
+  <script defer src="/js/stock-count.js"></script>
 </body>

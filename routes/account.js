@@ -3,6 +3,8 @@ const crypto = require("node:crypto");
 const scrypt = require("node:util").promisify(crypto.scrypt);
 const Account = require("../models/account");
 const Order = require("../models/order");
+const MilkCashback = require("../models/milkCashback");
+const milkJobs = require("../jobs/milk");
 const Listing = require("../models/listing");
 
 const { addressFrom, LocationError } = require("../utils/location");
@@ -47,8 +49,11 @@ const pages = {
     wallet: "Gavlee Wallet / Payments", profile: "Edit Profile", support: "Help & Support",
     staff: "Store Dashboard",
 };
-const attempts = new Map();
-setInterval(() => attempts.clear(), 60000).unref();
+const { z } = require("zod");
+const credentials = z.object({
+    email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).toLowerCase(),
+    password: z.string().min(10).max(128),
+});
 router.use("/:page", (req, res, next) => {
     const { page } = req.params;
     if (!Object.hasOwn(pages, page) && !["logout", "reorder", "location"].includes(page)) return res.sendStatus(404);
@@ -58,11 +63,6 @@ router.use("/:page", (req, res, next) => {
     if (req.method === "POST") {
         if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return res.sendStatus(403);
         if (req.headers.origin && URL.parse(req.headers.origin)?.host !== req.get("host")) return res.sendStatus(403);
-        if (["login", "signup", "track", "profile"].includes(page)) {
-            const n = (attempts.get(req.ip) || 0) + 1;
-            attempts.set(req.ip, n);
-            if (n > 15) return res.status(429).send("Please try again in a minute.");
-        }
     }
     next();
 });
@@ -73,17 +73,25 @@ async function render(req, res, message = "") {
     if (!Object.hasOwn(pages, page)) return res.sendStatus(404);
     const orders = page === "track" ? await Order.find(activeDelivery(member)).sort("-createdAt")
         : page === "orders" ? await Order.find({ account: member._id }).sort("-createdAt")
+        : page === "wallet" ? await Order.find({ account: member._id, paymentMethod: "wallet" }).sort("-milkDay").limit(10)
         : page === "staff" ? await Order.find({ status: { $in: ["placed", "preparing", "out for delivery", "ready for pickup"] } }).sort("createdAt") : [];
     const customers = page === "staff" ? await Account.find({
         $or: [{ "milk.frequency": { $exists: true } }, { "reports.resolved": false }],
-    }).select("name email phone addresses milk reports") : [];
-    res.render("account", { page, title: pages[page], message, orders, customers });
+    }).select("name email phone addresses milk milkRun reports") : [];
+    const milkQuote = page === "milk" && req.app.locals.milkEnabled ? await milkJobs.quote() : null;
+    const credits = page === "wallet" ? await MilkCashback.find({ account: member._id }).sort("-month").limit(12) : [];
+    const inventory = page === "staff" ? require("../utils/catalog").alerts() : null;
+    res.render("account", { inventory, page, title: pages[page], message, orders, customers, milkQuote, credits });
 }
+router.get("/staff/alerts", (req, res) => {
+    res.render("includes/stockAlerts", { inventory: require("../utils/catalog").alerts() });
+});
 router.get("/:page", (req, res) => render(req, res, req.query.saved === "1" ? "Changes saved." : ""));
 
 router.post("/reorder", async (req, res) => {
     const order = await Order.findOne({ account: res.locals.member._id, reference: field(req.body.reference) });
     if (!order) return res.sendStatus(404);
+    if (order.milkDay) return res.status(409).json({ error: "Manage morning deliveries under Milk Subscriptions." });
     const products = await Listing.find({ _id: { $in: order.items.map(item => item.listing) } });
     const cart = [];
     for (const item of order.items) {
@@ -102,14 +110,15 @@ router.post("/:page", async (req, res, next) => {
     const member = res.locals.member;
     const fail = message => render(req, res.status(400), message);
     const name = field(b.name, 70);
-    const email = field(b.email, 254).toLowerCase();
     const password = typeof b.password === "string" ? b.password : "";
     const validPassword = password.length >= 10 && password.length <= 128;
     try {
         switch (page) {
         case "signup":
         case "login": {
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword) return fail("Enter an email and a password of 10–128 characters.");
+            const parsed = credentials.safeParse(b);
+            if (!parsed.success) return fail("Enter an email and a password of 10–128 characters.");
+            const { email, password } = parsed.data;
             let user;
             if (page === "signup") {
                 if (!name) return fail("Enter your name.");
@@ -177,8 +186,22 @@ router.post("/:page", async (req, res, next) => {
                 const start = field(b.start);
                 if (!member.addresses[0]?.area || !["Daily", "Alternate days"].includes(b.frequency) ||
                     !Number.isInteger(litres * 2) || litres < 0.5 || litres > 20 ||
-                    !/^\d{4}-\d{2}-\d{2}$/.test(start) || !Number.isFinite(Date.parse(start))) return fail("Save an address and choose a valid schedule.");
-                member.milk = { frequency: b.frequency, litres, start, paused: b.paused === "on" };
+                    !milkJobs.validDay(start)) return fail("Save an address and choose a valid schedule.");
+                const skipDates = [...new Set(field(b.skipDates, 1000).split(/[\s,]+/).filter(Boolean))].sort();
+                if (skipDates.length > 31 || !skipDates.every(milkJobs.validDay))
+                    return fail("Enter up to 31 valid skip dates in YYYY-MM-DD format.");
+                const automatic = b.automatic === "on";
+                const monthly = b.term === "monthly";
+                if (monthly && !automatic) return fail("Monthly cashback requires automatic wallet payments.");
+                const plan = { monthly, frequency: b.frequency, litres, start, paused: b.paused === "on", skipDates, automatic };
+                if (automatic) {
+                    const quote = req.app.locals.milkEnabled && await milkJobs.quote();
+                    if (!quote || quote.id !== b.product || quote.ratePaise !== Number(b.ratePaise))
+                        return fail("The milk offer changed. Review the current price and try again.");
+                    plan.product = quote.id;
+                    plan.ratePaise = quote.ratePaise;
+                }
+                member.milk = plan;
             }
             break;
         }

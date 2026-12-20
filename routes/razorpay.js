@@ -1,3 +1,5 @@
+const { z } = require("zod");
+const eventSchema = z.object({ event: z.string().min(1) });
 const crypto = require("node:crypto");
 const Order = require("../models/order");
 
@@ -55,7 +57,7 @@ function webhook(connectToDatabase, finishDrop) {
         } catch {
             return res.sendStatus(400);
         }
-        if (typeof event?.event !== "string") return res.sendStatus(400);
+        if (!eventSchema.safeParse(event).success) return res.sendStatus(400);
         if (event.event !== "payment.captured") return res.sendStatus(200);
 
         const eventId = req.get("x-razorpay-event-id");

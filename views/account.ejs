@@ -17,7 +17,19 @@
     </form>
     <% if (page === "login") { %><a href="/account/signup">Create Account</a><% } else { %><a href="/account/login">Log In</a><% } %>
   <% } else if (["orders", "staff", "track"].includes(page)) { %>
-    <% if (page === "staff") { %><h2>Active orders</h2><% } %>
+    <% if (page === "staff") { %>
+      <section class="account-panel" id="stockAlerts"><%- include("includes/stockAlerts", { inventory }) %></section>
+      <script>
+        setInterval(async () => {
+          if (document.hidden) return;
+          try {
+            const response = await fetch("/account/staff/alerts", { redirect: "error" });
+            if (response.ok) document.getElementById("stockAlerts").innerHTML = await response.text();
+          } catch { /* Keep the last successful view when temporarily offline. */ }
+        }, 30000);
+      </script>
+      <h2>Active orders</h2>
+    <% } %>
     <% if (!orders.length) { %><p class="account-panel">No orders yet. <a href="/listings">Explore the store</a></p><% } %>
     <% for (const order of orders) { %>
       <article class="account-panel">
@@ -26,9 +38,12 @@
         <% if (page === "track") { %><p>Delivering to <%= order.address %></p><% } %>
         <% for (const item of order.items) {
             if (page === "track" && item.fulfillment === "pickup") continue; %>
-          <div><%= item.quantity %> × <%= item.title %> <%= item.flavour %> · <%= item.fulfillment %></div>
+          <div><%= item.quantity %><%= order.milkDay ? " L of" : " ×" %> <%= item.title %> <%= item.flavour %> · <%= item.fulfillment %></div>
         <% } %>
         <% if (page === "staff") { %>
+          <% for (const lot of order.allocations) { %>
+            <p>Pick <%= lot.units %> × <%= order.items.find(i => i.listing.equals(lot.listing))?.title %> · Batch <strong><%= lot.code %></strong></p>
+          <% } %>
           <p><%= order.customer.name %> · <%= order.customer.phone %> <%= order.address %></p>
           <form method="post">
             <input type="hidden" name="reference" value="<%= order.reference %>">
@@ -39,6 +54,8 @@
             </select></label>
             <button>Update order</button>
           </form>
+        <% } else if (order.milkDay) { %>
+          <p><%= order.cashbackBasePaise ? "Monthly plan" : "Morning subscription" %> · Wallet · <%= order.milkDay %></p>
         <% } else if (page === "orders") { %>
           <button data-reorder="<%= order.reference %>">Reorder</button><span role="alert"></span>
         <% } %>
@@ -51,6 +68,9 @@
           <h2><%= customer.name %></h2>
           <p><%= customer.email %> · <%= customer.phone %></p>
           <% if (customer.milk.frequency) { %>
+            <p><%= customer.milk.automatic ? "Automatic · dispatch only from active orders" : "Manual schedule" %></p>
+            <% if (customer.milk.skipDates.length) { %><p>Skip <%= customer.milk.skipDates.join(", ") %></p><% } %>
+            <% if (customer.milkRun.day) { %><p><%= customer.milkRun.day %> · <%= customer.milkRun.status %> <%= customer.milkRun.reason %></p><% } %>
             <p><%= customer.milk.paused ? "Paused" : "Morning" %> · <%= customer.milk.litres %> L · <%= customer.milk.frequency %> from <%= customer.milk.start %><br><%= customer.deliveryAddress %></p>
           <% } %>
           <% for (const report of customer.reports.filter(r => !r.resolved)) { %>
@@ -96,19 +116,60 @@
   <% } else if (page === "milk") { const milk = member.milk; %>
     <form method="post" class="account-panel">
       <h2><%= milk.frequency ? milk.paused ? "Vacation mode" : "Morning delivery" : "Set up morning delivery" %></h2>
-      <p>Store staff receive your schedule for manual fulfillment. No automatic charges.</p>
+      <p>Morning deliveries use your home address. Save changes before 5 am IST. Changes do not cancel placed orders.</p>
+      <% const run = member.milkRun; if (run.day) { %>
+        <p role="status"><%= run.day %> · <%= run.status %> · Attempt <%= run.attempts %>
+          <% if (run.reference) { %> · ₹<%= (run.amountPaise / 100).toFixed(2) %> debited · <%= run.reference %><% } %>
+          <%= run.reason %>
+          <% if (run.nextAttempt && run.nextAttempt > new Date() && milk.automatic && !milk.paused && !milk.skipDates.includes(run.day)) { %>
+            · Next retry from <%= run.nextAttempt.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }) %> IST
+          <% } %>
+        </p>
+      <% } %>
       <p><%= member.deliveryAddress %> <a href="/account/addresses"><%= member.deliveryAddress ? "Change address" : "Add an address first" %></a></p>
       <label>Frequency<select name="frequency"><option>Daily</option><option <%= milk.frequency === "Alternate days" ? "selected" : "" %>>Alternate days</option></select></label>
       <label>Litres per delivery<input name="litres" type="number" step="0.5" min="0.5" max="20" value="<%= milk.litres || 1 %>" required></label>
       <label>Start date<input name="start" type="date" value="<%= milk.start %>" required></label>
       <label><input name="paused" type="checkbox" <%= milk.paused ? "checked" : "" %>> Vacation mode (pause deliveries)</label>
+      <label>Skip dates (YYYY-MM-DD, comma separated)<input name="skipDates" value="<%= milk.skipDates.join(', ') %>" placeholder="2027-01-03, 2027-01-10"></label>
+      <% if (milkQuote) { %>
+        <input type="hidden" name="product" value="<%= milkQuote.id %>">
+        <input type="hidden" name="ratePaise" value="<%= milkQuote.ratePaise %>">
+        <p>Cow milk · <s>₹<%= (milkQuote.regularPaise / 100).toFixed(2) %>/L</s>
+          <strong>₹<%= (milkQuote.ratePaise / 100).toFixed(2) %>/L</strong> · <%= milkQuote.discountPercent %>% off</p>
+        <p>Delivery included · Wallet ₹<%= (member.balancePaise / 100).toFixed(2) %></p>
+        <label><input type="checkbox" name="automatic" <%= milk.automatic && milk.ratePaise >= milkQuote.ratePaise && String(milk.product) === milkQuote.id ? "checked" : "" %>> Automatically debit my wallet for each scheduled delivery at up to this rate.</label>
+        <label>Subscription plan
+          <select name="term">
+            <option value="standard">Standard</option>
+            <option value="monthly" <%= milk.monthly ? "selected" : "" %>>Monthly wallet · 5% cashback</option>
+          </select>
+        </label>
+        <p>Monthly plans renew each calendar month. Pay from your wallet per delivery and get 5% back on the discounted amount paid that month. Skipped days and individual purchases earn no cashback.</p>
+        <p>Orders start at 5 am IST. If funds or stock are short, we retry up to three times before 8 am. No successful debit means no automated delivery.</p>
+      <% } else { %>
+        <p>Automatic wallet delivery is unavailable. Saving this schedule selects manual fulfillment.</p>
+      <% } %>
+      <p>Without automatic debit, staff handle this plan manually.</p>
       <button>Save schedule</button>
       <% if (milk.frequency) { %><button class="remove" name="action" value="cancel" formnovalidate>Cancel subscription</button><% } %>
     </form>
   <% } else if (page === "wallet") { %>
     <div class="account-panel">
       <h2>Prepaid balance · ₹<%= (member.balancePaise / 100).toFixed(2) %></h2>
-      <p>Wallet payments are unavailable. These reminders only identify your preferred methods. Enter payment details at checkout.</p>
+      <p>Automatic milk subscriptions use your prepaid balance. Payment reminders cannot be charged.</p>
+      <% if (credits.length) { %>
+        <h3>Monthly milk cashback</h3>
+        <% for (const credit of credits) { %>
+          <p><%= credit.month %> · 5% of ₹<%= (credit.paidPaise / 100).toFixed(2) %> · <strong>+₹<%= (credit.creditPaise / 100).toFixed(2) %></strong></p>
+        <% } %>
+      <% } %>
+      <% if (orders.length) { %>
+        <h3>Recent milk deliveries</h3>
+        <% for (const debit of orders) { %>
+          <p><%= debit.milkDay %> · <%= debit.items[0].quantity %> L · −₹<%= debit.total.toFixed(2) %></p>
+        <% } %>
+      <% } %>
       <% for (const method of member.methods) { %>
         <form method="post"><%= method %> <button class="remove" name="remove" value="<%= method %>">Remove</button></form>
       <% } %>

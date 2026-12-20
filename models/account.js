@@ -17,11 +17,21 @@ const schema = new mongoose.Schema({
     whatsapp: Boolean,
     addresses: [addressSchema],
     drop: addressSchema,
-    milk: { frequency: String, litres: Number, start: String, paused: Boolean },
+    milk: {
+        frequency: String, litres: Number, start: String, paused: Boolean,
+        skipDates: [String], automatic: Boolean, monthly: Boolean, product: mongoose.Schema.Types.ObjectId, ratePaise: Number,
+    },
+    // Keep the last run when a plan is cancelled or edited on delivery day.
+    milkRun: {
+        day: String, attempts: Number, status: String, reason: String, nextAttempt: Date,
+        reference: String, amountPaise: Number,
+    },
     balancePaise: { type: Number, default: 0 },
     methods: [String],
     reports: [{ issue: String, details: String, created: Date, resolved: Boolean }],
 }, { timestamps: true, optimisticConcurrency: true });
+
+schema.index({ "milk.automatic": 1, "milk.start": 1 });
 
 schema.virtual("isStaff").get(function () {
     return ["staff", "admin"].includes(this.role);
