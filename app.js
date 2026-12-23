@@ -129,7 +129,7 @@ app.get(["/account/login", "/account/signup"], (req, res, next) => {
     const signup = req.path === "/account/signup";
     if (signup && !demo) return next();
     const role = !signup && req.query.role === "staff" ? "staff" : "customer";
-    const title = signup ? "Create Customer Account" : role === "staff" ? "Store Manager Login" : "Customer Login";
+    const title = signup ? "Create Customer Account" : "Login";
     if (!demo) {
         res.locals.loginTitle = title;
         return next();
@@ -178,7 +178,7 @@ app.use("/account", accounts.router);
 app.get("/", (req, res) => res.render("listings/intro.ejs"));
 app.get("/home", (req, res) => res.render("listings/home.ejs"));
 app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
-app.get("/cart", (req, res) => res.locals.manager ? res.redirect("/account/staff") : res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
+app.get("/cart", (req, res) => res.locals.manager ? res.redirect("/home") : res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", validate.pickup, requireDatabase, async (req, res, next) => {
     try {

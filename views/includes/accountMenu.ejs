@@ -9,9 +9,6 @@
         <% if (!demo) { %><small><%= member.email %></small><% } %>
         <span><%= member.isStaff ? "Store staff" : member.milk.frequency && !member.milk.paused ? member.milk.frequency + " subscriber" : "Gavlee member" %></span>
       </div>
-      <% if (member.isStaff) { %>
-        <a class="account-staff" href="/account/staff"><i class="fa-solid fa-store" aria-hidden="true"></i>Store Dashboard</a>
-      <% } %>
       <% if (!member.isStaff && !preview) { %>
       <% if (typeof canTrack !== "undefined" && canTrack) { %>
         <a href="/account/track"><i class="fa-solid fa-truck" aria-hidden="true"></i>Track Delivery</a>

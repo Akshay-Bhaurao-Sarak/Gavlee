@@ -25,6 +25,7 @@ test("Demo login, role switching and isolated catalog", async t => {
         if (path.startsWith("/account/login?")) {
             assert.equal(response.headers.get("referrer-policy"), "same-origin");
         }
+        if (path === "/account/login" && status === 303) assert.equal(response.headers.get("location"), "/home");
         const html = await response.text();
         assert.equal(response.status, status, path + html.slice(0, 350));
         if (response.headers.has("set-cookie")) cookie = response.headers.get("set-cookie").split(";")[0];
@@ -33,11 +34,12 @@ test("Demo login, role switching and isolated catalog", async t => {
     const intro = await visit("/");
     assert.match(intro, /class="role-toggle"[\s\S]*<img src="\/logo.png"[\s\S]*>Click to Start</);
     assert.doesNotMatch(intro, /Sign Up|Log In|demo-bar/);
-    for (const [role, name] of [["customer", "Customer"], ["staff", "Store Manager"]]) {
+    for (const role of ["customer", "staff"]) {
         const path = "/account/login?role=" + role;
         assert.ok(intro.includes('name="role" value="' + role + '"'));
         const page = await visit(path);
-        assert.ok(page.includes(name + " Login"));
+        assert.match(page, /<h1>Login<\/h1>/);
+        assert.doesNotMatch(page, /Change profile|Customer Login|Store Manager Login/);
         assert.ok(page.includes('name="role" value="' + role + '"'));
         assert.match(page, />Log In</);
     }
@@ -62,10 +64,16 @@ test("Demo login, role switching and isolated catalog", async t => {
     await visit(path + "/edit", null, 403);
     assert.doesNotMatch(await visit("/cart"), /value="online"/);
     await visit("/orders", { paymentMethod: "online" }, 403);
+    const customerHome = await visit("/home");
+    assert.match(customerHome, /<\/nav>[\s\S]*class="demo-bar"[\s\S]*Find your favourites/);
     await visit("/account/login", { role: "staff" }, 303, browser);
+    const managerHome = await visit("/home");
+    assert.match(managerHome, /<\/nav>[\s\S]*class="demo-bar"/);
+    assert.doesNotMatch(managerHome, /Find your favourites|Dashboard|Shared demo|Use sample details only/);
+    assert.doesNotMatch(await visit("/listings"), /demo-bar|demo-roles|Dashboard/);
     await visit("/account/staff");
     const staff = await visit("/listings");
-    assert.match(staff, /Edit Product/);
+    assert.match(staff, /edit-product">Edit Product/);
     assert.doesNotMatch(staff, /Add to cart|href="\/cart"/);
     assert.doesNotMatch(await visit("/home"), /FIND YOUR FAVOURITE/);
     await visit(path + "/edit");

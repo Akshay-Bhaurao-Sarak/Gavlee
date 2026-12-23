@@ -64,7 +64,7 @@
           </ul>
           <div class="card-body listing-card-actions">
             <% if (manager) { %>
-            <a href="/listings/<%= listing._id %>/edit" class="btn btn-info">Edit Product</a>
+            <a href="/listings/<%= listing._id %>/edit" class="btn btn-info edit-product">Edit Product</a>
             <% } else { %>
             <button type="button" class="btn btn-success cart-add-button" <%= stock ? "" : "disabled" %> data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
             <div class="listing-quantity-picker" aria-label="Choose quantity">

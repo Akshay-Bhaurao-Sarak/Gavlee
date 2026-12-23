@@ -47,7 +47,7 @@ router.post(["/account/login", "/account/signup", "/account/logout"], (req, res)
         location: profile.home.area,
     })).toString("base64url") : res.locals.sample;
     res.cookie("gavleePreview", sample ? role + "." + sample : role, cookie);
-    return res.redirect(303, role === "staff" ? "/account/staff" : "/home");
+    return res.redirect(303, "/home");
 });
 router.get("/", (req, res) => res.render("listings/intro"));
 router.get("/home", (req, res) => res.render("listings/home"));
@@ -73,7 +73,7 @@ router.get(["/listings/:id", "/listings/:id/edit"], (req, res) => {
     if (!listing) return res.sendStatus(404);
     res.render(edit ? "listings/edit" : "listings/show", { listing });
 });
-router.get("/cart", (req, res) => res.locals.manager ? res.redirect("/account/staff")
+router.get("/cart", (req, res) => res.locals.manager ? res.redirect("/home")
     : res.render("listings/cart", { deliveryFee: req.app.locals.deliveryFee }));
 router.post("/cart/address", (req, res) => {
     const { address, location } = req.body || {};
