@@ -28,10 +28,11 @@ test("Demo login, role switching and isolated catalog", async t => {
         return html;
     }
     const intro = await visit("/");
-    assert.doesNotMatch(intro, /Click to Start|Sign Up|Log In|demo-bar|<img/);
+    assert.match(intro, /class="role-toggle"[\s\S]*<img src="\/logo.png"[\s\S]*>Click to Start</);
+    assert.doesNotMatch(intro, /Sign Up|Log In|demo-bar/);
     for (const [role, name] of [["customer", "Customer"], ["staff", "Store Manager"]]) {
         const path = "/account/login?role=" + role;
-        assert.ok(intro.includes('href="' + path + '"'));
+        assert.ok(intro.includes('name="role" value="' + role + '"'));
         const page = await visit(path);
         assert.ok(page.includes(name + " Login"));
         assert.ok(page.includes('name="role" value="' + role + '"'));
@@ -73,28 +74,29 @@ test("The intro waits for playback and preserves the profile on completion or vi
         for (const outcome of ["ended", "error"]) {
             const events = {};
             let played = false, redirected;
-            const link = {
-                href: "/account/login?role=" + role, classList: { add() {} },
+            const form = {
+                elements: { role: { value: role } },
                 addEventListener(name, handler) { events[name] = handler; },
             };
             const video = {
-                addEventListener: link.addEventListener,
+                addEventListener: form.addEventListener,
                 async play() { played = true; },
             };
             const elements = {
                 "gavlee-intro": video, "intro-frame": { hidden: true },
-                "intro-start": { querySelectorAll: () => [link] },
+                "intro-start": form,
             };
             require("node:vm").runInNewContext(script, {
                 document: { getElementById: id => elements[id] },
                 window: { matchMedia: () => ({ matches: true }), location: { replace(url) { redirected = url; } } },
             });
-            events.click({ preventDefault() {} });
+            assert.equal(played, false);
+            events.submit({ preventDefault() {} });
             assert.ok(played);
             await events.playing();
             assert.equal(redirected, undefined);
             await events[outcome]();
-            assert.equal(redirected, link.href);
+            assert.equal(redirected, "/account/login?role=" + role);
         }
     }
 });
