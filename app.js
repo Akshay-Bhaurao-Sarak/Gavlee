@@ -89,7 +89,7 @@ function parseFlavourOptions(options) {
 
 const localEnv = path.join(__dirname, ".env.local");
 if (require("node:fs").existsSync(localEnv)) process.loadEnvFile(localEnv);
-const mode = process.env.AUTH_MODE || (process.argv.includes("--demo") ? "demo" : "live");
+const mode = process.env.AUTH_MODE || "demo";
 if (!["live", "demo"].includes(mode)) throw new Error("AUTH_MODE must be demo or live");
 const demo = app.locals.demo = mode === "demo";
 const databaseName = demo ? liveDatabase + "_demo" : liveDatabase;

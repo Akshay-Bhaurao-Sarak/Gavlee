@@ -25,6 +25,9 @@
 }
 .demo-roles input:checked + span { background: #f5f1e6; color: #143b27; }
 .demo-login button { cursor: pointer; background: #e8bf58; color: #171508; }
+.demo-signup { color: #f5f1e6; white-space: nowrap; padding: 6px 3px; font-size: 12px; }
+.demo-signup:hover { color: #e8bf58; }
+.demo-login { flex-wrap: wrap; justify-content: center; }
 .demo-login button:hover { background: #f7d985; }
 .demo-roles input:focus-visible + span, .demo-login button:focus-visible { outline: 2px solid #e8bf58; outline-offset: 2px; }
 @media (max-width: 620px) {

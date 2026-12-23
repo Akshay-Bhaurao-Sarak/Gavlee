@@ -5,7 +5,7 @@ const { once } = require("node:events");
 const { randomUUID } = require("node:crypto");
 
 test("Demo login, role switching and isolated catalog", async t => {
-    process.env.AUTH_MODE = "demo";
+    delete process.env.AUTH_MODE;
     process.env.MONGODB_URI = "mongodb://127.0.0.1:" + (process.env.GAVLEE_TEST_PORT || 27017);
     const database = "gavlee_test_" + randomUUID();
     require("../database-config").databaseName = database;
@@ -27,7 +27,12 @@ test("Demo login, role switching and isolated catalog", async t => {
         if (response.headers.has("set-cookie")) cookie = response.headers.get("set-cookie").split(";")[0];
         return html;
     }
-    assert.match(await visit("/"), /Store Manager/);
+    for (const path of ["/", "/home", "/account/login"]) {
+        const page = await visit(path);
+        assert.match(page, /class="demo-login"/);
+        assert.match(page, /Customer[\s\S]*Store Manager[\s\S]*Log In/);
+    }
+    assert.match(await visit("/account/signup"), /Sign-up is paused/);
     assert.doesNotMatch(await visit("/account/login"), /type="password"/);
     assert.equal(mongoose.connection.name, database + "_demo");
     await visit("/account/signup", {}, 403);

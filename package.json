@@ -4,9 +4,9 @@
   "description": "Dairy e-commerce platform with customer and staff portals, delivery tracking and scheduled milk orders.",
   "main": "app.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env app.js --demo",
+    "start": "node --env-file-if-exists=.env app.js",
     "db:shell": "node --env-file-if-exists=.env init/open-database-shell.js",
-    "dev": "nodemon --ignore .gavlee-atlas-sync.json --exec \"node --env-file-if-exists=.env\" app.js --demo",
+    "dev": "nodemon --ignore .gavlee-atlas-sync.json --exec \"node --env-file-if-exists=.env\" app.js",
     "test": "node --test",
     "lint": "eslint app.js routes models jobs utils test scripts",
     "format": "prettier --write app.js routes models jobs utils test scripts"
