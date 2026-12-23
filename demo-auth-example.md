@@ -1,3 +1,8 @@
+# Inactive demo authentication example
+
+This earlier browser-only simulation is kept for code review. The app does not load it. It required a separate verification form and was never intended for real authentication. Live authentication uses the server routes in `routes/account.js`.
+
+```javascript
 // Demo only. No passwords or email addresses are submitted to the shared demo.
 (() => {
     const form = document.getElementById("access");
@@ -79,3 +84,5 @@
         enter(pending);
     });
 })();
+
+```

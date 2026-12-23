@@ -1,3 +1,4 @@
+const accountOriginAllowed = require("../utils/accountOrigin");
 const router = require("express").Router();
 const crypto = require("node:crypto");
 const scrypt = require("node:util").promisify(crypto.scrypt);
@@ -149,8 +150,7 @@ router.use("/:page", (req, res, next) => {
     if (page === "track" && !res.locals.canTrack) return res.redirect("/account/orders");
     if (page === "staff" && !res.locals.member.isStaff) return res.sendStatus(403);
     if (req.method === "POST") {
-        if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return res.sendStatus(403);
-        if (req.headers.origin && URL.parse(req.headers.origin)?.host !== req.get("host")) return res.sendStatus(403);
+        if (!accountOriginAllowed(req)) return res.sendStatus(403);
     }
     next();
 });

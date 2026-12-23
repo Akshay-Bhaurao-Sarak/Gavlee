@@ -1,3 +1,4 @@
+const accountOriginAllowed = require("../utils/accountOrigin");
 // A separate, read-only router. A preview role must never reach database routes.
 const router = require("express").Router();
 const { defaultHome, demoProfile, sampleDetails } = require("../utils/demoProfile");
@@ -31,8 +32,7 @@ router.use((req, res, next) => {
     next();
 });
 router.post(["/account/login", "/account/signup", "/account/logout"], (req, res) => {
-    if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return res.sendStatus(403);
-    if (req.headers.origin && URL.parse(req.headers.origin)?.host !== req.get("host")) return res.sendStatus(403);
+    if (!accountOriginAllowed(req)) return res.sendStatus(403);
     if (req.path === "/account/logout") {
         res.clearCookie("gavleePreview", cookie);
         return res.redirect(303, "/home");

@@ -6,23 +6,24 @@
   <title><%= title %> | Gavlee</title>
   <link rel="icon" href="/gavlee-favicon-large.ico">
   <link rel="stylesheet" href="/css/auth.css">
-  <script defer src="/js/demo-auth.js"></script>
+  <%# Demo credentials are display-only. Live authentication stays in routes/account.js. %>
 </head>
 <body>
   <main>
     <img src="/logo.png" alt="Gavlee">
     <h1><%= title %></h1>
     <p class="note"><strong>Final-year project demo</strong>
-      <% if (signup) { %>Use sample details and a made-up password. This tab remembers one demo profile. The verification code appears here, with no email sent.
-      <% } else { %>Leave email and password blank and click Log In to explore. No credentials required. Use only sample details.<% } %>
+      <% if (signup) { %>Enter a sample name and service address. Email, password and verification are turned off.
+      <% } else { %>Click Log In to continue. Email and password are for display only.<% } %>
     </p>
     <form id="access" method="post" action="/account/<%= signup ? 'signup' : 'login' %>" autocomplete="off">
       <input type="hidden" name="role" value="<%= role %>">
       <% if (signup) { %>
+        <input type="hidden" name="visitor" value="<%= visitor %>">
         <label>Full name<input name="name" placeholder="Your demo name" maxlength="70" required></label>
       <% } %>
-      <label>Email<input type="email" name="email" placeholder="you@example.com" maxlength="254" <%= signup ? "required" : "" %>></label>
-      <label>Password<input type="password" name="password" autocomplete="new-password" placeholder="<%= signup ? 'At least 10 characters' : 'Optional' %>" maxlength="128" <%= signup ? 'minlength=10 required' : '' %>></label>
+      <label>Email<input type="email" placeholder="Optional in demo" disabled></label>
+      <label>Password<input type="password" placeholder="Optional in demo" disabled></label>
       <% if (signup) { %>
         <fieldset>
           <legend>Service address</legend>
@@ -33,12 +34,6 @@
       <% } %>
       <button type="submit"><%= signup ? "Create Account" : "Log In" %></button>
     </form>
-    <form id="verify" hidden>
-      <p>Your demo code is <strong id="demoCode"></strong>. It expires in 10 minutes.</p>
-      <label>Verification code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-      <button>Verify and continue</button>
-    </form>
-    <p id="feedback" role="alert" hidden></p>
     <nav><a href="/">Change profile</a>
       <% if (signup) { %><a href="/account/login?role=customer">Log In</a>
       <% } else { %><a href="/account/signup"><%= role === "staff" ? "Customer Sign Up" : "Sign Up" %></a><% } %>

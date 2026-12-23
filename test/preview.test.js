@@ -9,25 +9,34 @@ test("Offline demo handles role switching without database access or writes", as
     await once(server, "listening");
     t.after(() => server.close());
     let cookie = "";
-    async function visit(path, body, status = 200) {
+    async function visit(path, body, status = 200, headers = {}) {
         const response = await fetch("http://127.0.0.1:" + server.address().port + path, {
-            method: body ? "POST" : "GET", headers: { cookie },
+            method: body ? "POST" : "GET", headers: { cookie, ...headers },
             body: body && new URLSearchParams(body), redirect: "manual",
         });
+        if (path.startsWith("/account/login?")) {
+            assert.equal(response.headers.get("referrer-policy"), "same-origin");
+        }
         const html = await response.text();
         assert.equal(response.status, status, path + html.slice(0, 200));
         cookie = response.headers.get("set-cookie")?.split(";")[0] ?? cookie;
         return html;
     }
     assert.match(await visit("/"), /Store Manager/);
+    const browser = { origin: "null", "sec-fetch-site": "same-origin" };
+    const login = await visit("/account/login?role=staff");
+    assert.match(login, /type="password"[^>]*disabled/);
+    assert.doesNotMatch(login, /demo-auth.js|name="password"|name="email"|id="verify"/);
+    await visit("/account/login", { role: "staff" }, 403, { ...browser, "sec-fetch-site": "cross-site" });
+    await visit("/account/login", { role: "staff" }, 403, { origin: "https://other.invalid" });
     assert.match(await visit("/account/signup"), /Service address/);
-    await visit("/account/login", { role: "customer" }, 303);
+    await visit("/account/login", { role: "customer" }, 303, browser);
     assert.match(await visit("/home"), /Demo Customer/);
     assert.match(await visit("/listings"), /Add to cart/);
     await visit("/cart");
     assert.match(await visit("/cart"), /PCMC, Pune/);
     await visit("/account/staff", null, 403);
-    await visit("/account/login", { role: "staff" }, 303);
+    await visit("/account/login", { role: "staff" }, 303, browser);
     assert.match(await visit("/account/staff"), /Store Dashboard/);
     assert.match(await visit("/listings"), /Edit Product/);
     await visit("/listings/new");
