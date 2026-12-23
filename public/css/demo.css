@@ -1,37 +1,46 @@
-.demo-bar {
-    width: 100vw;
-    margin-inline: calc(50% - 50vw);
-    background: #000;
-    color: #f5f1e6;
+/* Home navbar: use the profile ring's gold and the site's warm cream. */
+.demo-roles {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-    padding: 7px 16px;
-    font: 12px/1.4 "Plus Jakarta Sans", system-ui, sans-serif;
+    margin: 0;
+    padding: 3px;
+    border: 1px solid #d7b56e80;
+    border-radius: 2rem;
+    background: #17140f;
 }
-.demo-login, .demo-roles { display: flex; align-items: center; gap: 6px; margin: 0; }
-.demo-roles { background: #28322d; padding: 3px; border-radius: 30px; gap: 0; }
-.demo-roles label { position: relative; margin: 0; cursor: pointer; }
-.demo-roles input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.demo-roles span, .demo-login button {
-    display: block;
-    padding: 9px 13px;
+.demo-roles button {
     border: 0;
-    border-radius: 30px;
-    font: 600 13px/1.3 system-ui, sans-serif;
+    border-radius: inherit;
+    padding: .5rem .85rem;
+    background: transparent;
+    color: #f5f1e6;
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.25;
     white-space: nowrap;
-    color: #fff;
-    transition: background-color .18s, color .18s;
+    transition: background-color 160ms, color 160ms;
 }
-.demo-roles input:checked + span { background: #f5f1e6; color: #143b27; }
-.demo-login button { cursor: pointer; background: #e8bf58; color: #171508; }
-.demo-signup { color: #f5f1e6; white-space: nowrap; padding: 6px 3px; font-size: 12px; }
-.demo-signup:hover { color: #e8bf58; }
-.demo-login { flex-wrap: wrap; justify-content: center; }
-.demo-login button:hover { background: #f7d985; }
-.demo-roles input:focus-visible + span, .demo-login button:focus-visible { outline: 2px solid #e8bf58; outline-offset: 2px; }
-@media (max-width: 620px) {
-    .demo-bar { flex-direction: column-reverse; gap: 4px; padding: 6px 3px; text-align: center; }
-    .demo-roles span, .demo-login button { padding: 9px 10px; font-size: 12px; }
+.demo-roles button:enabled:hover { color: #edc779; background: #302719; }
+.demo-roles button:focus-visible { outline: 2px solid #f5f1e6; outline-offset: 2px; }
+.demo-roles button[aria-pressed="true"] { background: #d7b56e; color: #17110b; opacity: 1; }
+
+@media (max-width: 991px) {
+    .demo-roles button { padding-inline: .6rem; font-size: .75rem; }
+}
+@media (max-width: 480px) {
+    .custom-navbar > .container-fluid { padding-inline: .5rem; }
+    .custom-navbar .navbar-brand { margin-right: .25rem; }
+    .custom-navbar .navbar-toggler { margin-left: .25rem; padding: .3rem; font-size: 1rem; }
+    .navbar-actions { gap: .25rem; padding-left: 0; }
+    .navbar-cart-btn { width: 2rem; }
+    .demo-roles button { padding-inline: .45rem; font-size: .7rem; }
+}
+@media (max-width: 374px) {
+    .custom-navbar > .container-fluid { padding-inline: .25rem; }
+    .custom-navbar .navbar-toggler { padding-inline: .15rem; }
+    .navbar-brand img { height: 32px; }
+    .account-menu summary img { width: 30px; height: 30px; }
+    .demo-roles button { padding-inline: .3rem; font-size: .66rem; }
+    .navbar-actions .navbar-cart-btn { width: 1.75rem; }
 }
