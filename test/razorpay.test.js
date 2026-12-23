@@ -1,4 +1,5 @@
 const test = require("node:test");
+process.env.AUTH_MODE = "live";
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
