@@ -124,6 +124,15 @@ app.get("/health", (req, res) => {
 // Catalog, account and order routes need MongoDB even for guest requests.
 const { outside, resolveLocation, checkoutAddress, formatAddress, LocationError } = require("./utils/location");
 const accounts = require("./routes/account");
+app.get("/account/login", (req, res, next) => {
+    const role = req.query.role === "staff" ? "staff" : "customer";
+    const title = role === "staff" ? "Store Manager Login" : "Customer Login";
+    if (!demo) {
+        res.locals.loginTitle = title;
+        return next();
+    }
+    res.set("Cache-Control", "private, no-store").render("demoLogin", { role, title });
+});
 app.post("/account/:page", validate.account);
 if (demo) {
     const preview = require("./routes/preview");

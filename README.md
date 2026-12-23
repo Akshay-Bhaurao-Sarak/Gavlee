@@ -5,7 +5,7 @@ Gavlee is a dairy-commerce application for browsing products, managing inventory
 
 ## Recruiter demo
 
-Run `npm start` or `npm run dev` with MongoDB available. Demo mode is the default for all startup methods, including `nodemon app.js`, `node app.js` and hosted imports. Choose Customer or Store Manager and click Log In. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. Signup and email verification are inactive.
+Run `npm start` or `npm run dev` with MongoDB available. Demo mode is the default for all startup methods, including `nodemon app.js`, `node app.js` and hosted imports. Select Customer or Store Manager to start the introduction. When the video ends, click Log In on the selected profile’s page. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. Signup and email verification are inactive.
 
 When the demo database cannot connect, a read-only preview supports role selection, login, the dashboard and catalog browsing. Preview cookies are ignored by database-backed routes. Saving and checkout require MongoDB. The /health endpoint reports database health while /ready allows the read-only demo to start.
 

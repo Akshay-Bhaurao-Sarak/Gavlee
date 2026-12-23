@@ -27,10 +27,15 @@ test("Demo login, role switching and isolated catalog", async t => {
         if (response.headers.has("set-cookie")) cookie = response.headers.get("set-cookie").split(";")[0];
         return html;
     }
-    for (const path of ["/", "/home", "/account/login"]) {
+    const intro = await visit("/");
+    assert.doesNotMatch(intro, /Click to Start|Sign Up|Log In|demo-bar|<img/);
+    for (const [role, name] of [["customer", "Customer"], ["staff", "Store Manager"]]) {
+        const path = "/account/login?role=" + role;
+        assert.ok(intro.includes('href="' + path + '"'));
         const page = await visit(path);
-        assert.match(page, /class="demo-login"/);
-        assert.match(page, /Customer[\s\S]*Store Manager[\s\S]*Log In/);
+        assert.ok(page.includes(name + " Login"));
+        assert.ok(page.includes('name="role" value="' + role + '"'));
+        assert.match(page, />Log In</);
     }
     assert.match(await visit("/account/signup"), /Sign-up is paused/);
     assert.doesNotMatch(await visit("/account/login"), /type="password"/);
@@ -59,4 +64,37 @@ test("Demo login, role switching and isolated catalog", async t => {
     assert.equal(await require("../models/account").countDocuments(), 2);
     await visit("/account/logout", {}, 303);
     await visit("/account/orders", null, 302);
+});
+
+test("The intro waits for playback and preserves the profile on completion or video error", async () => {
+    const source = require("node:fs").readFileSync(require.resolve("../views/listings/intro.ejs"), "utf8");
+    const script = source.match(/<script>([\s\S]+?)<\/script>/)[1];
+    for (const role of ["customer", "staff"]) {
+        for (const outcome of ["ended", "error"]) {
+            const events = {};
+            let played = false, redirected;
+            const link = {
+                href: "/account/login?role=" + role, classList: { add() {} },
+                addEventListener(name, handler) { events[name] = handler; },
+            };
+            const video = {
+                addEventListener: link.addEventListener,
+                async play() { played = true; },
+            };
+            const elements = {
+                "gavlee-intro": video, "intro-frame": { hidden: true },
+                "intro-start": { querySelectorAll: () => [link] },
+            };
+            require("node:vm").runInNewContext(script, {
+                document: { getElementById: id => elements[id] },
+                window: { matchMedia: () => ({ matches: true }), location: { replace(url) { redirected = url; } } },
+            });
+            events.click({ preventDefault() {} });
+            assert.ok(played);
+            await events.playing();
+            assert.equal(redirected, undefined);
+            await events[outcome]();
+            assert.equal(redirected, link.href);
+        }
+    }
 });
