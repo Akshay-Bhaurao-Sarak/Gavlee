@@ -50,7 +50,7 @@ router.post(["/account/login", "/account/signup", "/account/logout"], (req, res)
     return res.redirect(303, "/home");
 });
 router.get("/", (req, res) => res.render("listings/intro"));
-router.get("/home", (req, res) => res.render("listings/home"));
+router.get("/home", (req, res) => res.render("listings/home", { homePage: true }));
 router.get("/inventor", (req, res) => res.render("listings/inventor"));
 router.get("/account/staff/alerts", (req, res) => res.locals.manager
     ? res.render("includes/stockAlerts", { inventory: { urgent: [], low: [] } }) : res.sendStatus(403));

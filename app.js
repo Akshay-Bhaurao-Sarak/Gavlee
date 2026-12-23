@@ -176,7 +176,7 @@ if (demo) {
 app.use("/account", accounts.router);
 
 app.get("/", (req, res) => res.render("listings/intro.ejs"));
-app.get("/home", (req, res) => res.render("listings/home.ejs"));
+app.get("/home", (req, res) => res.render("listings/home", { homePage: true }));
 app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
 app.get("/cart", (req, res) => res.locals.manager ? res.redirect("/home") : res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.

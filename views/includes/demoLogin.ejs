@@ -7,17 +7,10 @@
       </label>
     <% } %>
   </div>
-  <% if (member) { %>
-    <noscript><button type="submit">Switch</button></noscript>
-  <% } else { %>
-    <button type="submit">Log In</button>
-    <a class="demo-signup" href="/account/signup">Sign Up</a>
-  <% } %>
+  <noscript><button type="submit">Switch</button></noscript>
 </form>
-<% if (member) { %>
 <script>
   document.querySelector(".demo-login").addEventListener("change", event => {
     event.currentTarget.requestSubmit();
   });
 </script>
-<% } %>

@@ -65,10 +65,15 @@ test("Demo login, role switching and isolated catalog", async t => {
     assert.doesNotMatch(await visit("/cart"), /value="online"/);
     await visit("/orders", { paymentMethod: "online" }, 403);
     const customerHome = await visit("/home");
-    assert.match(customerHome, /<\/nav>[\s\S]*class="demo-bar"[\s\S]*Find your favourites/);
+    assert.match(customerHome, /Find your favourites/);
     await visit("/account/login", { role: "staff" }, 303, browser);
     const managerHome = await visit("/home");
-    assert.match(managerHome, /<\/nav>[\s\S]*class="demo-bar"/);
+    for (const [page, role] of [[customerHome, "customer"], [managerHome, "staff"]]) {
+        const navbar = page.match(/<nav class="navbar[^]*?<\/nav>/)[0];
+        assert.match(navbar, /<form class="demo-login"[^]*?<\/form>[^]*?<div class="navbar-actions">\s*<details id="accountMenu"/);
+        assert.ok(navbar.includes('value="' + role + '" checked'));
+        assert.doesNotMatch(page, /demo-bar/);
+    }
     assert.doesNotMatch(managerHome, /Find your favourites|Dashboard|Shared demo|Use sample details only/);
     assert.doesNotMatch(await visit("/listings"), /demo-bar|demo-roles|Dashboard/);
     await visit("/account/staff");
