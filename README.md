@@ -3,6 +3,14 @@
 
 Gavlee is a dairy-commerce application for browsing products, managing inventory, and placing delivery or pickup orders. The production site is [gavlee-production.up.railway.app](https://gavlee-production.up.railway.app).
 
+## Recruiter demo
+
+Run `npm start` or `npm run dev` with MongoDB available. Both commands default to demo mode, including on Railway. Choose Customer or Store Manager and click Log In. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. Signup and email verification are inactive.
+
+The shared `gavlee_demo` database starts with sample products. All demo managers can change the demo catalog and view demo orders, so use fictional details only. Demo mode skips Atlas catalog sync, scheduled milk jobs and real payments. The database user needs access to `gavlee_demo`. The database shell and manual seed tools still target the live database.
+
+For real accounts set `AUTH_MODE=live` in the environment, configure SMTP and restart. This overrides the npm demo flag. Running Node directly without the flag defaults to live mode. Live mode uses `gavlee` and requires verified credentials. Never import customer data into the demo database.
+
 ## Architecture
 
 - **Web:** Express 5 serves EJS pages and static assets. `app.js` exposes the app and starts the HTTP server only when run directly.
@@ -43,7 +51,7 @@ npm start
 
 Run `npm test` to execute the Node.js suite. The account and payment integration tests connect to MongoDB at `127.0.0.1:27017` by default; `GAVLEE_TEST_PORT` selects another port. The milk transaction integration test also runs when `MILK_TEST_PORT` is set and requires a replica set. GitHub Actions provisions a temporary replica set and runs the tests on pushes to `main` and pull requests targeting `main`. Railway production tracks `main` with **Wait for CI** enabled.
 
-For development, use `npm run dev`. `npm run db:shell` opens MongoShell against the same connection and `gavlee` database.
+For development, use `npm run dev`. `npm run db:shell` opens MongoShell against the live `gavlee` database.
 
 ### Local MongoDB changes and Atlas
 
@@ -59,7 +67,13 @@ Create a Railway service from this repository. In the service's **Variables** ta
 
 Use the round avatar beside the cart to create an account or log in. Each account has one active session lasting seven days. Production cookies require HTTPS. Guests can check out without registering. Track Delivery appears only for signed-in customers with active delivery items. Pickup-only orders stay in My Orders. Only orders placed while signed in appear in My Orders. Reorder adds current catalog items to the cart for review.
 
-New accounts are customers. To enable the Store Dashboard, a database administrator can assign the role `staff` or `admin` to a trusted account in the `accounts` collection after independently checking its identity. The dashboard covers active order status updates, morning milk schedules and support reports. It does not replace the existing product routes or restrict their access.
+New accounts are customers. To enable the Store Dashboard, a database administrator can assign the role `staff` or `admin` to a trusted account in the `accounts` collection after independently checking its identity. The dashboard covers active order status updates, morning milk schedules and support reports. Product creation, editing, deletion and inventory updates require staff or admin access.
+
+### SMTP email verification in live mode
+
+Set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS or 465 for implicit TLS), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` in the local .env file and in the deployment environment. Use your provider's SMTP credentials and an authorized sender. Keep secrets out of Git. Restart the server after changes. Registration and login require working SMTP.
+
+After entering credentials, enter the emailed six-digit code in the same browser within ten minutes. Each code allows five guesses. Restart the original form after one minute to request a replacement. The previous code then expires. Signup creates the customer account only after verification. Customers land on My Orders and staff and admins land on the Store Dashboard.
 
 ## Morning milk subscriptions
 
@@ -83,7 +97,7 @@ Run `node --test test/account.test.js` with a local MongoDB instance listening o
 
 ## Delivery locations
 
-Signup requires a home address. Login only requires email and password. A saved address appears as text at checkout. Maps open after a location search or suggestion selection. Use the navbar location button to change home or select a drop point for the next delivery. Checkout lets the customer switch between them. Store pickup needs no address and leaves the temporary address intact.
+Signup requires a home address. Login requires email, password and an emailed code. A saved address appears as text at checkout. Maps open after a location search or suggestion selection. Use the navbar location button to change home or select a drop point for the next delivery. Checkout lets the customer switch between them. Store pickup needs no address and leaves the temporary address intact.
 
 Google Maps shows the selected coordinates in hybrid view with satellite imagery, road names and points of interest. Google Places supplies India-based suggestions after three characters. Selecting a suggestion positions the pin. Without a browser key, the embedded Google preview shows the pin and Adjust pin opens a Leaflet and OpenStreetMap picker. Choosing a point returns to Google satellite view.
 

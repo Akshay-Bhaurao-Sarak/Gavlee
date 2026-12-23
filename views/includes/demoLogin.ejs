@@ -1,0 +1,22 @@
+<form class="demo-login" method="post" action="/account/login" aria-label="Demo access">
+  <div class="demo-roles" role="group" aria-label="Choose a demo role">
+    <% for (const [role, label] of [["customer", "Customer"], ["staff", "Store Manager"]]) { %>
+      <label>
+        <input type="radio" name="role" value="<%= role %>" <%= manager === (role === "staff") ? "checked" : "" %>>
+        <span><%= label %></span>
+      </label>
+    <% } %>
+  </div>
+  <% if (member) { %>
+    <noscript><button type="submit">Switch</button></noscript>
+  <% } else { %>
+    <button type="submit">Log In</button>
+  <% } %>
+</form>
+<% if (member) { %>
+<script>
+  document.querySelector(".demo-login").addEventListener("change", event => {
+    event.currentTarget.requestSubmit();
+  });
+</script>
+<% } %>

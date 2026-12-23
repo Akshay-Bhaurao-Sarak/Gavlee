@@ -18,9 +18,13 @@ const lifetime = 7 * 86400000;
 const digest = token => crypto.createHash("sha256").update(token).digest("hex");
 const field = (value, max = 100) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
+function sessionName(res) {
+    return res.app.locals.demo ? "gavleeDemoSession" : "gavleeSession";
+}
+
 async function identify(req, res, next) {
-    const token = req.headers.cookie?.match(/(?:^|;\s*)gavleeSession=([a-f0-9]{64})(?:;|$)/)?.[1];
-    res.locals.member = token ? await Account.findOne({ session: digest(token), expires: { $gt: new Date() } }) : null;
+    const token = req.headers.cookie?.split(/;\s*/).find(pair => pair.startsWith(sessionName(res) + "="))?.split("=")[1];
+    res.locals.member = /^[a-f0-9]{64}$/.test(token) ? await Account.findOne({ session: digest(token), expires: { $gt: new Date() } }) : null;
     res.locals.canTrack = Boolean(res.locals.member && req.method === "GET" &&
         await Order.exists(activeDelivery(res.locals.member)));
     res.set("Cache-Control", "private, no-store");
@@ -40,10 +44,86 @@ async function signIn(account, res) {
     account.session = digest(token);
     account.expires = new Date(Date.now() + lifetime);
     await account.save();
-    res.cookie("gavleeSession", token, { ...cookie, maxAge: lifetime });
+    res.cookie(sessionName(res), token, { ...cookie, maxAge: lifetime });
+}
+
+async function demoLogin(req, res) {
+    const role = req.body?.role || "customer";
+    if (!["customer", "staff"].includes(role)) return res.sendStatus(400);
+    const staff = role === "staff";
+    const previous = res.locals.member;
+    // Keep the same visitor's two demo profiles across role switches.
+    const visitor = previous?.email.split("@")[0].split("-")[0] || crypto.randomBytes(16).toString("hex");
+    const email = visitor + "-" + role + "@example.invalid";
+    const account = await Account.findOne({ email }) || new Account({
+        role, email, name: staff ? "Demo Manager" : "Demo Customer",
+        passwordHash: crypto.randomBytes(64).toString("hex"),
+        addresses: [{ label: "Home", address: "Demo House", area: "Pune", locationLabel: "Pune", lat: 18.52, lng: 73.85 }],
+    });
+    if (previous && !previous._id.equals(account._id)) {
+        await Account.updateOne({ _id: previous._id }, { $unset: { session: 1, expires: 1 } });
+    }
+    await signIn(account, res);
+    return res.redirect(303, staff ? "/account/staff" : "/home");
+}
+
+const Challenge = require("../models/emailChallenge");
+const mail = require("../utils/mail");
+const verificationLifetime = 10 * 60000;
+
+async function challenge(user, res, fail) {
+    const secret = crypto.randomBytes(32).toString("hex");
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const browser = digest(secret);
+    const now = Date.now();
+    try {
+        await Challenge.replaceOne({
+            _id: user.email, sent: { $lte: new Date(now - 60000) },
+        }, {
+            _id: user.email, browser, proof: digest(secret + code), attempts: 5,
+            sent: new Date(now), expires: new Date(now + verificationLifetime),
+            passwordHash: user.passwordHash,
+            ...(user.isNew ? { registration: { name: user.name, addresses: user.addresses.toObject() } }
+                : { account: user._id }),
+        }, { upsert: true });
+    } catch (error) {
+        if (error.code === 11000) return fail("Wait a minute before requesting another code.");
+        throw error;
+    }
+    try {
+        await mail.sendCode(user.email, code);
+    } catch {
+        await Challenge.deleteOne({ browser });
+        console.error("Verification email failed. Check SMTP configuration and connectivity.");
+        return fail("We couldn't send a verification email. Please try again later.");
+    }
+    res.cookie("gavleeVerify", secret, { ...cookie, maxAge: verificationLifetime });
+    return res.redirect(303, "/account/verify");
+}
+
+async function verify(req, res, fail) {
+    const secret = req.headers.cookie?.match(/(?:^|;\s*)gavleeVerify=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const code = req.body?.code;
+    const invalid = () => fail("Invalid or expired code. Try again or restart sign-in.");
+    if (!secret || typeof code !== "string" || !/^\d{6}$/.test(code)) return invalid();
+    const query = { browser: digest(secret), expires: { $gt: new Date() }, attempts: { $gt: 0 } };
+    const proof = digest(secret + code);
+    const pending = await Challenge.findOneAndDelete({ ...query, proof });
+    if (!pending) {
+        await Challenge.updateOne({ ...query, proof: { $ne: proof } }, { $inc: { attempts: -1 } });
+        return invalid();
+    }
+    const { passwordHash, registration, account, _id: email } = pending;
+    const user = registration ? new Account({ ...registration, email, passwordHash })
+        : await Account.findOne({ _id: account, email, passwordHash });
+    if (!user) return invalid();
+    await signIn(user, res);
+    res.clearCookie("gavleeVerify", cookie);
+    return res.redirect(303, user.isStaff ? "/account/staff" : "/account/orders");
 }
 
 const pages = {
+    verify: "Verify your email",
     login: "Log In", signup: "Create Account", track: "Track Delivery",
     orders: "My Orders", milk: "Milk Subscriptions", addresses: "Saved Addresses",
     wallet: "Gavlee Wallet / Payments", profile: "Edit Profile", support: "Help & Support",
@@ -51,13 +131,14 @@ const pages = {
 };
 const { z } = require("zod");
 const credentials = z.object({
-    email: z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).toLowerCase(),
+    email: z.string().trim().max(254).email().toLowerCase(),
     password: z.string().min(10).max(128),
 });
 router.use("/:page", (req, res, next) => {
     const { page } = req.params;
     if (!Object.hasOwn(pages, page) && !["logout", "reorder", "location"].includes(page)) return res.sendStatus(404);
-    if (!["login", "signup"].includes(page) && !res.locals.member) return res.redirect("/account/login");
+    if (!["login", "signup", "verify"].includes(page) && !res.locals.member) return res.redirect("/account/login");
+    if (req.app.locals.demo && (page === "verify" || (page === "signup" && req.method === "POST"))) return res.sendStatus(403);
     if (page === "track" && !res.locals.canTrack) return res.redirect("/account/orders");
     if (page === "staff" && !res.locals.member.isStaff) return res.sendStatus(403);
     if (req.method === "POST") {
@@ -114,8 +195,10 @@ router.post("/:page", async (req, res, next) => {
     const validPassword = password.length >= 10 && password.length <= 128;
     try {
         switch (page) {
+        case "verify": return await verify(req, res, fail);
         case "signup":
         case "login": {
+            if (req.app.locals.demo) return await demoLogin(req, res);
             const parsed = credentials.safeParse(b);
             if (!parsed.success) return fail("Enter an email and a password of 10–128 characters.");
             const { email, password } = parsed.data;
@@ -123,17 +206,17 @@ router.post("/:page", async (req, res, next) => {
             if (page === "signup") {
                 if (!name) return fail("Enter your name.");
                 const home = await addressFrom(b);
+                if (await Account.exists({ email })) return fail("That email is already registered. Please log in.");
                 user = new Account({ name, email, addresses: [{ ...home, label: "Home" }], passwordHash: await passwordHash(password) });
             } else {
                 user = await Account.findOne({ email }).select("+passwordHash");
                 if (!await matches(user, password)) return fail("Check your email and password.");
             }
-            await signIn(user, res);
-            return res.redirect(303, "/account/orders");
+            return await challenge(user, res, fail);
         }
         case "logout":
             await Account.updateOne({ _id: member._id }, { $unset: { session: 1, expires: 1 } });
-            res.clearCookie("gavleeSession", cookie);
+            res.clearCookie(sessionName(res), cookie);
             return res.redirect(303, "/home");
         case "location": {
             if (b.action === "reset") member.drop = undefined;
@@ -154,6 +237,7 @@ router.post("/:page", async (req, res, next) => {
             member.phone = field(b.phone, 20);
             member.sms = b.sms === "on";
             member.whatsapp = b.whatsapp === "on";
+            if (password && req.app.locals.demo) return fail("Password changes are disabled in the demo.");
             if (password) {
                 const current = await Account.findById(member._id).select("+passwordHash");
                 if (!validPassword || !await matches(current, fieldPassword(b.current))) return fail("Check your current password and use 10–128 characters for the new password.");

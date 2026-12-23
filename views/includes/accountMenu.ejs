@@ -12,6 +12,7 @@
       <% if (member.isStaff) { %>
         <a class="account-staff" href="/account/staff"><i class="fa-solid fa-store" aria-hidden="true"></i>Store Dashboard</a>
       <% } %>
+      <% if (!member.isStaff) { %>
       <% if (typeof canTrack !== "undefined" && canTrack) { %>
         <a href="/account/track"><i class="fa-solid fa-truck" aria-hidden="true"></i>Track Delivery</a>
       <% } %>
@@ -22,12 +23,17 @@
       ]) { %>
         <a href="/account/<%= path %>"><i class="fa-solid fa-<%= icon %>" aria-hidden="true"></i><%= label %></a>
       <% } %>
+      <% } %>
       <form method="post" action="/account/logout">
         <button><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>Log Out</button>
       </form>
     <% } else { %>
       <img class="account-guest-avatar" src="/profile.png" alt="" width="88" height="88">
-      <a href="/account/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
+      <% if (demo) { %>
+        <form action="/account/login" method="post"><button>Log In</button></form>
+      <% } else { %>
+        <a href="/account/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
+      <% } %>
       <a href="/account/signup"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Account</a>
 
     <% } %>

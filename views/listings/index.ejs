@@ -63,7 +63,9 @@
             <% } %>
           </ul>
           <div class="card-body listing-card-actions">
+            <% if (manager) { %>
             <a href="/listings/<%= listing._id %>/edit" class="btn btn-info">Edit Product</a>
+            <% } else { %>
             <button type="button" class="btn btn-success cart-add-button" <%= stock ? "" : "disabled" %> data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
             <div class="listing-quantity-picker" aria-label="Choose quantity">
               <span>Quantity</span>
@@ -73,6 +75,7 @@
                 <button type="button" class="quantity-increase" aria-label="Increase quantity" <%= stock ? "" : "disabled" %>>+</button>
               </div>
             </div>
+            <% } %>
           </div>
         </div>
       </div>
@@ -156,9 +159,10 @@
       });
     });
   </script>
+  <% if (!manager) { %>
   <script>
     (() => {
-      const cartKey = "gavleeCart";
+      const cartKey = document.body.dataset.cartKey;
       const readCart = () => { try { return JSON.parse(localStorage.getItem(cartKey) || "[]"); } catch { return []; } };
       const badge = document.querySelector(".navbar-cart-count");
       const products = Array.from(document.querySelectorAll(".cart-add-button"), button => {
@@ -232,5 +236,6 @@
       syncCart();
     })();
   </script>
+  <% } %>
   <script defer src="/js/stock-count.js"></script>
 </body>
