@@ -5,7 +5,7 @@
             <img src="/logo.png" alt="My Logo" height="45">
         </span>
 
-        <% if (typeof member !== "undefined" && member && !manager) { %>
+        <% if (typeof member !== "undefined" && member && !manager && !preview) { %>
             <%- include("location.ejs") %>
         <% } %>
         <button class="navbar-toggler" type="button"
