@@ -38,10 +38,10 @@ test("Demo login, role switching and isolated catalog", async t => {
         assert.ok(page.includes('name="role" value="' + role + '"'));
         assert.match(page, />Log In</);
     }
-    assert.match(await visit("/account/signup"), /Sign-up is paused/);
-    assert.doesNotMatch(await visit("/account/login"), /type="password"/);
+    assert.match(await visit("/account/signup"), /Service address/);
+    assert.match(await visit("/account/login"), /type="email"[\s\S]*type="password"/);
     assert.equal(mongoose.connection.name, database + "_demo");
-    await visit("/account/signup", {}, 403);
+    await visit("/account/signup", {}, 400);
     await visit("/account/login", { role: "admin" }, 400);
     await visit("/account/login", {}, 303);
     assert.match(cookie, /^gavleeDemoSession=/);
@@ -61,10 +61,22 @@ test("Demo login, role switching and isolated catalog", async t => {
     assert.doesNotMatch(await visit("/home"), /FIND YOUR FAVOURITE/);
     await visit(path + "/edit");
     await visit("/account/login", { role: "customer" }, 303);
+    assert.match(await visit("/cart"), /PCMC, Pune/);
     await visit("/account/staff", null, 403);
     assert.equal(await require("../models/account").countDocuments(), 2);
     await visit("/account/logout", {}, 303);
     await visit("/account/orders", null, 302);
+    const profile = { role: "customer", visitor: require("node:crypto").randomUUID(),
+        name: "Sample", address: "42 Lake Street", location: "Wakad, Pune" };
+    await visit("/account/signup", { ...profile, role: "staff" }, 400);
+    await visit("/account/signup", profile, 303);
+    const cart = await visit("/cart");
+    assert.match(cart, /value="home" checked[\s\S]*42 Lake Street, Wakad, Pune/);
+    assert.match(cart, /Use another address/);
+    await visit("/account/logout", {}, 303);
+    await visit("/account/login", profile, 303);
+    assert.match(await visit("/cart"), /42 Lake Street, Wakad, Pune/);
+
 });
 
 test("The intro waits for playback and preserves the profile on completion or video error", async () => {

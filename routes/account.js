@@ -47,19 +47,26 @@ async function signIn(account, res) {
     res.cookie(sessionName(res), token, { ...cookie, maxAge: lifetime });
 }
 
+const { demoProfile, defaultHome } = require("../utils/demoProfile");
+
 async function demoLogin(req, res) {
+    const profile = demoProfile(req.body);
+    if (req.params.page === "signup" && !profile) return res.sendStatus(400);
     const role = req.body?.role || "customer";
     if (!["customer", "staff"].includes(role)) return res.sendStatus(400);
     const staff = role === "staff";
     const previous = res.locals.member;
     // Keep the same visitor's two demo profiles across role switches.
-    const visitor = previous?.email.split("@")[0].split("-")[0] || crypto.randomBytes(16).toString("hex");
+    const visitor = profile?.id || previous?.email.split("@")[0].split("-")[0] || crypto.randomBytes(16).toString("hex");
     const email = visitor + "-" + role + "@example.invalid";
     const account = await Account.findOne({ email }) || new Account({
-        role, email, name: staff ? "Demo Manager" : "Demo Customer",
+        role, email, name: staff ? "Demo Manager" : profile?.name || "Demo Customer",
         passwordHash: crypto.randomBytes(64).toString("hex"),
-        addresses: [{ label: "Home", address: "Demo House", area: "Pune", locationLabel: "Pune", lat: 18.52, lng: 73.85 }],
+        addresses: [profile?.home || defaultHome],
     });
+    if (!staff && account.addresses[0]?.address === "Demo House" && account.addresses[0].area === "Pune") {
+        account.addresses.set(0, defaultHome);
+    }
     if (previous && !previous._id.equals(account._id)) {
         await Account.updateOne({ _id: previous._id }, { $unset: { session: 1, expires: 1 } });
     }
@@ -138,7 +145,7 @@ router.use("/:page", (req, res, next) => {
     const { page } = req.params;
     if (!Object.hasOwn(pages, page) && !["logout", "reorder", "location"].includes(page)) return res.sendStatus(404);
     if (!["login", "signup", "verify"].includes(page) && !res.locals.member) return res.redirect("/account/login");
-    if (req.app.locals.demo && (page === "verify" || (page === "signup" && req.method === "POST"))) return res.sendStatus(403);
+    if (req.app.locals.demo && page === "verify") return res.sendStatus(403);
     if (page === "track" && !res.locals.canTrack) return res.redirect("/account/orders");
     if (page === "staff" && !res.locals.member.isStaff) return res.sendStatus(403);
     if (req.method === "POST") {

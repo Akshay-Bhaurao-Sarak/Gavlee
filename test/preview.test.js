@@ -20,11 +20,12 @@ test("Offline demo handles role switching without database access or writes", as
         return html;
     }
     assert.match(await visit("/"), /Store Manager/);
-    assert.match(await visit("/account/signup"), /Sign-up is paused/);
+    assert.match(await visit("/account/signup"), /Service address/);
     await visit("/account/login", { role: "customer" }, 303);
     assert.match(await visit("/home"), /Demo Customer/);
     assert.match(await visit("/listings"), /Add to cart/);
     await visit("/cart");
+    assert.match(await visit("/cart"), /PCMC, Pune/);
     await visit("/account/staff", null, 403);
     await visit("/account/login", { role: "staff" }, 303);
     assert.match(await visit("/account/staff"), /Store Dashboard/);
@@ -34,4 +35,15 @@ test("Offline demo handles role switching without database access or writes", as
     await visit("/listings", {}, 503);
     await visit("/account/logout", {}, 303);
     await visit("/account/staff", null, 403);
+    const profile = { role: "customer", visitor: require("node:crypto").randomUUID(),
+        name: "Sample", address: "42 Lake Street", location: "Wakad, Pune" };
+    await visit("/account/signup", { ...profile, role: "staff" }, 400);
+    await visit("/account/signup", profile, 303);
+    const cart = await visit("/cart");
+    assert.match(cart, /value="home" checked[\s\S]*42 Lake Street, Wakad, Pune/);
+    assert.match(cart, /Use another address/);
+    await visit("/account/logout", {}, 303);
+    await visit("/account/login", profile, 303);
+    assert.match(await visit("/cart"), /42 Lake Street, Wakad, Pune/);
+
 });

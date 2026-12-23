@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #080806; color: #f5f1e6; font: 16px/1.5 system-ui, sans-serif; display: grid; min-height: 100dvh; place-items: center; padding: 24px 16px; }
+main { width: min(100%, 26rem); }
+img { display: block; width: 8rem; margin: auto; }
+h1 { text-align: center; font-size: clamp(1.5rem,6vw,2rem); letter-spacing: -.04em; margin: 12px 0; }
+.note { background: #211e16; padding: 12px 16px; border-radius: 12px; color: #e3daca; font-size: .88rem; }
+.note strong { display: block; color: #edc779; margin-bottom: 2px; }
+label, legend { display: block; font-weight: 600; font-size: .92rem; margin-top: 14px; }
+fieldset { margin: 22px 0 0; padding: 0; border: none; min-width: 0; }
+legend, #demoCode { color: #edc779; font-size: 1.07rem; }
+small { display: block; margin-top: 6px; color: #c7bda9; }
+input, button { display: block; width: 100%; font: 400 1rem system-ui, sans-serif; border-radius: 12px; padding: 14px; }
+input { background: #191916; border: 1px solid #514b41; color: inherit; margin-top: 6px; }
+input::placeholder { color: #aba698; }
+:focus-visible { outline: 2px solid #edc779; outline-offset: 3px; }
+button { border-radius: 2rem; margin-top: 22px; background: #edc779; font-weight: 700; border: none; cursor: pointer; color: #18150f; }
+button:hover { background: #ffdf9e; }
+nav { display: flex; justify-content: space-between; margin-top: 18px; font-size: .9rem; }
+a { color: inherit; text-underline-offset: 4px; }
+#feedback { color: #ffb3a6; }
