@@ -37,11 +37,11 @@
         <legend>Payment method</legend>
         <div id="deliveryPayments">
           <label class="checkout-choice"><input type="radio" name="paymentMethod" value="cod" checked><span><strong>Cash on delivery</strong><small id="codDetail">Pay when your order arrives</small></span></label>
-          <label class="checkout-choice"><input type="radio" name="paymentMethod" value="online"><span><strong>Pay online</strong><small>Secure payment with Razorpay</small></span></label>
+          <% if (!demo) { %><label class="checkout-choice"><input type="radio" name="paymentMethod" value="online"><span><strong>Pay online</strong><small>Secure payment with Razorpay</small></span></label><% } %>
         </div>
         <div id="pickupPayments" hidden>
           <label class="checkout-choice"><input type="radio" name="paymentMethod" value="pay-at-store" checked><span><strong>Pay at store</strong><small>Pay when you collect your order</small></span></label>
-          <label class="checkout-choice"><input type="radio" name="paymentMethod" value="online"><span><strong>Pay online</strong><small>Secure payment with Razorpay</small></span></label>
+          <% if (!demo) { %><label class="checkout-choice"><input type="radio" name="paymentMethod" value="online"><span><strong>Pay online</strong><small>Secure payment with Razorpay</small></span></label><% } %>
         </div>
       </fieldset>
       <div class="cart-summary">
@@ -71,11 +71,11 @@
   </div>
 </div>
 
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<% if (!demo) { %><script src="https://checkout.razorpay.com/v1/checkout.js"></script><% } %>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
   (() => {
-    const key = "gavleeCart";
+    const key = document.body.dataset.cartKey;
     const itemsElement = document.getElementById("cartItems");
     const emptyElement = document.getElementById("cartEmpty");
     const checkoutForm = document.getElementById("checkoutForm");
@@ -101,7 +101,7 @@
     const guest = <%= !member %>;
     if (guest) {
       try {
-        const saved = JSON.parse(localStorage.getItem("gavleeGuestAddress"));
+        const saved = JSON.parse(localStorage.getItem("<%= demo ? 'gavleeDemoGuestAddress' : 'gavleeGuestAddress' %>"));
         if (saved) {
           checkoutForm.elements.address.value = saved.address;
           checkoutForm.elements.location.value = saved.location;
@@ -291,7 +291,7 @@
         if (JSON.stringify(data) !== JSON.stringify(addressData())) return;
         confirmedAddress = result.address;
         if (guest) {
-          try { localStorage.setItem("gavleeGuestAddress", JSON.stringify(data)); } catch {}
+          try { localStorage.setItem("<%= demo ? 'gavleeDemoGuestAddress' : 'gavleeGuestAddress' %>", JSON.stringify(data)); } catch {}
         }
         syncCheckoutOptions();
         errorElement.hidden = true;

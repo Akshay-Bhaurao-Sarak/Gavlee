@@ -39,7 +39,7 @@
   <%# These feature tiles are static copy. Product records are rendered on /listings. %>
   <section class="home-categories" aria-labelledby="category-title">
     <div class="home-section-heading">
-      <div><p class="home-kicker">FIND YOUR FAVOURITE</p><h2 id="category-title">A good place to start.</h2></div>
+      <div><% if (!manager) { %><p class="home-kicker">FIND YOUR FAVOURITE</p><% } %><h2 id="category-title">A good place to start.</h2></div>
     </div>
     <div class="home-category-grid">
       <a class="home-category home-category-milk"><span class="home-category-number"></span><img src="/images/Cow%20Ninja%20Curates%20a%20Dairy%20Selection.png" alt="Cow ninja with a selection of dairy products"><span class="home-category-name">Thoughtfully Selected</span></a>

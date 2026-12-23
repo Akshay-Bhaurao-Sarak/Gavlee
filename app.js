@@ -2,7 +2,7 @@ const validate = require("./utils/validation");
 const express = require("express");
 const app = express();
 const mongoose = require("mongoose");
-const { databaseUri, databaseName } = require("./database-config.js");
+const { databaseUri, databaseName: liveDatabase } = require("./database-config.js");
 const Listing = require("./models/listing.js");
 const { data: seedListings } = require("./init/data.js");
 const Order = require("./models/order.js");
@@ -32,6 +32,7 @@ app.use(helmet({
     strictTransportSecurity: production,
 }));
 if (production) app.use(morgan(":method :status :response-time ms"));
+app.post("/account/verify", rateLimit({ windowMs: 60000, limit: 20 }));
 app.post(["/account/login", "/account/signup", "/account/profile", "/account/track"], rateLimit({
     windowMs: 60_000,
     limit: 15,
@@ -46,6 +47,15 @@ async function connectToDatabase() {
         dbName: databaseName,
         serverSelectionTimeoutMS: 5000,
     }).then(async () => {
+        if (demo && !await Listing.exists({})) {
+            await Listing.bulkWrite(seedListings.map((product, index) => ({
+                updateOne: {
+                    filter: { _id: new mongoose.Types.ObjectId((index + 1).toString(16).padStart(24, "0")) },
+                    update: { $setOnInsert: { ...product, stock: 30, storePickup: true } },
+                    upsert: true,
+                },
+            })));
+        }
         await catalog.rebuild();
         console.log("MongoDB connected.");
     }).catch(error => {
@@ -79,12 +89,17 @@ function parseFlavourOptions(options) {
 
 const localEnv = path.join(__dirname, ".env.local");
 if (require("node:fs").existsSync(localEnv)) process.loadEnvFile(localEnv);
+const mode = process.env.AUTH_MODE || (process.argv.includes("--demo") ? "demo" : "live");
+if (!["live", "demo"].includes(mode)) throw new Error("AUTH_MODE must be demo or live");
+const demo = app.locals.demo = mode === "demo";
+const databaseName = demo ? liveDatabase + "_demo" : liveDatabase;
 app.locals.mapsBrowserKey = process.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || "";
 app.locals.mapsMapId = process.env.GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID";
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 // Verify the exact bytes before any form or JSON middleware can transform them.
 app.post(["/api/webhooks/razorpay", "/webhooks/razorpay"],
+    (req, res, next) => demo ? res.sendStatus(404) : next(),
     express.raw({ type: "application/json", limit: "1mb", inflate: false }),
     razorpay.webhook(connectToDatabase, finishDrop)
 );
@@ -114,12 +129,21 @@ app.get("/api/products/stock", (req, res) => {
     res.set("Cache-Control", "no-store").json(catalog.stockLevels());
 });
 app.use(accounts.identify);
+app.use((req, res, next) => {
+    res.locals.manager = Boolean(res.locals.member?.isStaff);
+    next();
+});
+if (demo) {
+    app.post("/orders/razorpay/verify", (req, res) => res.sendStatus(404));
+    app.post("/orders", (req, res, next) => req.body?.paymentMethod === "online"
+        ? res.status(403).json({ error: "Online payments are disabled in the demo." }) : next());
+}
 app.use("/account", accounts.router);
 
 app.get("/", (req, res) => res.render("listings/intro.ejs"));
 app.get("/home", (req, res) => res.render("listings/home.ejs"));
 app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
-app.get("/cart", (req, res) => res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
+app.get("/cart", (req, res) => res.locals.manager ? res.redirect("/account/staff") : res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", validate.pickup, requireDatabase, async (req, res, next) => {
     try {
@@ -334,7 +358,12 @@ app.get("/listings", async (req, res) => {
 });
 
 // Register the fixed path before the parameterized product detail route.
-app.get("/listings/new", (req, res) => {
+function requireManager(req, res, next) {
+    if (!res.locals.member?.isStaff) return res.sendStatus(403);
+    next();
+}
+
+app.get("/listings/new", requireManager, (req, res) => {
     res.render("listings/new.ejs");
 });
 
@@ -352,8 +381,7 @@ function productFields(input) {
     return Object.fromEntries(fields.filter(field => Object.hasOwn(input, field)).map(field => [field, input[field]]));
 }
 
-app.post("/listings/:id/batches", validate.batch, async (req, res) => {
-    if (!res.locals.member?.isStaff) return res.sendStatus(403);
+app.post("/listings/:id/batches", requireManager, validate.batch, async (req, res) => {
     const { id } = req.params;
     const product = await Listing.findById(id);
     if (!product) return res.sendStatus(404);
@@ -386,8 +414,7 @@ app.post("/listings/:id/batches", validate.batch, async (req, res) => {
     res.redirect(303, `/listings/${id}/edit`);
 });
 
-app.post("/listings/:id/stock", validate.stock, async (req, res) => {
-    if (!res.locals.member?.isStaff) return res.sendStatus(403);
+app.post("/listings/:id/stock", requireManager, validate.stock, async (req, res) => {
     const { stock, previous } = req.body || {};
     const valid = value => /^\d+(\.5)?$/.test(String(value)) && Number.isSafeInteger(Number(value) * 2);
     if (!valid(stock) || !valid(previous)) return res.status(400).send("Use non-negative quantities in steps of 0.5.");
@@ -406,7 +433,7 @@ app.post("/listings/:id/stock", validate.stock, async (req, res) => {
     res.redirect(303, `/listings/${req.params.id}/edit`);
 });
 
-app.post("/listings", validate.product, async (req, res) => {
+app.post("/listings", requireManager, validate.product, async (req, res) => {
     const listingData = productFields(req.body.listing || {});
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
     listingData.hasFlavours = listingData.hasFlavours === "true";
@@ -417,7 +444,7 @@ app.post("/listings", validate.product, async (req, res) => {
     listingData.flavourOptions = listingData.hasFlavours ? parseFlavourOptions(listingData.flavourOptions) : [];
     listingData.flavours = listingData.flavourOptions.map(option => option.name);
     if (listingData.flavourOptions.length) listingData.price = String(listingData.flavourOptions[0].price);
-    if (res.locals.member?.isStaff && req.body.listing?.stock !== undefined) {
+    if (req.body.listing?.stock !== undefined) {
         const stock = Number(req.body.listing.stock);
         if (!Number.isSafeInteger(stock * 2) || stock < 0) return res.status(400).send("Use non-negative quantities in steps of 0.5.");
         listingData.stock = stock;
@@ -428,13 +455,13 @@ app.post("/listings", validate.product, async (req, res) => {
     res.redirect("/listings");
 });
 
-app.get("/listings/:id/edit", async (req, res) => {
+app.get("/listings/:id/edit", requireManager, async (req, res) => {
     let { id } = req.params;
     const listing = await Listing.findById(id);
     res.render("listings/edit.ejs", { listing });
 });
 
-app.put("/listings/:id", validate.product, async (req, res) => {
+app.put("/listings/:id", requireManager, validate.product, async (req, res) => {
     let { id } = req.params;
     const listingData = productFields(req.body.listing || {});
     if (listingData.storePickup !== undefined) listingData.storePickup = listingData.storePickup === "true" || listingData.storePickup === true;
@@ -451,7 +478,7 @@ app.put("/listings/:id", validate.product, async (req, res) => {
     res.redirect("/listings");
 });
 
-app.delete("/listings/:id", async (req, res) => {
+app.delete("/listings/:id", requireManager, async (req, res) => {
     let { id } = req.params;
     await Listing.findByIdAndDelete(id);
     await catalog.rebuild();
@@ -474,7 +501,7 @@ async function startServer() {
         return;
     }
 
-    if (!production && process.env.MONGODB_URI?.trim().startsWith("mongodb+srv://")) {
+    if (!demo && !production && process.env.MONGODB_URI?.trim().startsWith("mongodb+srv://")) {
         const syncGavlee = require("./init/sync-listings-to-atlas.js");
         const scheduleSync = async () => {
             await syncGavlee();
@@ -484,7 +511,7 @@ async function startServer() {
     }
 
     const topology = await mongoose.connection.db.admin().command({ hello: 1 });
-    app.locals.milkEnabled = process.env.MILK_SCHEDULER !== "off" &&
+    app.locals.milkEnabled = !demo && process.env.MILK_SCHEDULER !== "off" &&
         Boolean(topology.setName || topology.msg === "isdbgrid");
     if (app.locals.milkEnabled) require("./jobs/milk").startScheduler();
     else console.warn("Automatic milk deliveries disabled. Enable the scheduler on a MongoDB replica set or sharded cluster.");

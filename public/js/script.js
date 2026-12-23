@@ -48,14 +48,14 @@
         });
         const items = await response.json();
         if (!response.ok) throw new Error(items.error || "Order unavailable.");
-        const cart = JSON.parse(localStorage.getItem("gavleeCart") || "[]");
+        const cart = JSON.parse(localStorage.getItem(document.body.dataset.cartKey) || "[]");
         for (const item of items) {
           const existing = cart.find(row => row.id === item.id && (row.flavour || "") === item.flavour);
           if (existing) Object.assign(existing, item, { quantity: existing.quantity + item.quantity });
           else cart.push(item);
         }
         if (cart.length > 50 || cart.some(item => item.quantity > 99)) throw new Error("Reduce the quantities in your cart first.");
-        localStorage.setItem("gavleeCart", JSON.stringify(cart));
+        localStorage.setItem(document.body.dataset.cartKey, JSON.stringify(cart));
         location.assign("/cart");
       } catch (error) {
         button.nextElementSibling.textContent = error.message;

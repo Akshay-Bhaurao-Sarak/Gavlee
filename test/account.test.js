@@ -7,6 +7,18 @@ const Account = require("../models/account");
 const Listing = require("../models/listing");
 
 test("Guest, customer and staff account flows", async t => {
+    let code, destination;
+    Object.assign(process.env, {
+        SMTP_HOST: "smtp.example.test", SMTP_PORT: "587", SMTP_USER: "test",
+        SMTP_PASS: "test", SMTP_FROM: "store@example.test",
+    });
+    t.mock.method(require("nodemailer"), "createTransport", options => ({
+        async sendMail(message) {
+            assert.equal(options.requireTLS, true);
+            if (message.to.address.startsWith("failed")) throw new Error("Unavailable");
+            code = message.text.match(/\b[0-9]{6}\b/)[0];
+        },
+    }));
     const original = global.fetch;
     t.mock.method(global, "fetch", (url, options) => {
         if (!(url instanceof URL)) return original(url, options);
@@ -34,6 +46,7 @@ test("Guest, customer and staff account flows", async t => {
             body: body ? JSON.stringify(body) : undefined,
             redirect: "manual",
         });
+        destination = response.headers.get("location");
         const html = await response.text();
         assert.equal(response.status, status, path + " " + html.slice(0, 300));
         if (response.headers.has("set-cookie")) cookie = response.headers.get("set-cookie").split(";")[0];
@@ -52,7 +65,22 @@ test("Guest, customer and staff account flows", async t => {
     assert.match(outside, /Sorry, we currently deliver only in India/);
     assert.match(outside, /3500/);
     assert.equal(await Account.countDocuments(), 0);
+    await visit("/account/signup", { email: "failed" + email, password, name: "Test", ...home }, 400);
+    assert.equal(await require("../models/emailChallenge").countDocuments(), 0);
+    assert.equal(cookie, "");
     await visit('/account/signup', {email, password, name: 'Test', ...home, role: 'admin'}, 303);
+    assert.equal(destination, "/account/verify");
+    assert.equal(await Account.countDocuments(), 0);
+    assert.match(await visit("/account/verify"), /one-time-code/);
+    await visit("/account/verify", { code: "000000" }, 400);
+    const pendingCookie = cookie;
+    await visit("/account/verify", { code }, 303);
+    assert.equal(destination, "/account/orders");
+    const sessionCookie = cookie;
+    cookie = pendingCookie;
+    await visit("/account/verify", { code }, 400);
+    cookie = sessionCookie;
+    await visit("/listings/new", null, 403);
     const savedCart = await visit('/cart');
     assert.match(savedCart, /Test street, Pune/);
     assert.doesNotMatch(savedCart, /id="newAddressEntry"/);
@@ -99,11 +127,16 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/track', {reference: guest.reference}, 302);
     assert.doesNotMatch(await visit('/cart'), /Track Delivery/);
     await visit('/account/signup', {name: 'Other', email: 'other'+email, password, ...home}, 303);
+    await visit("/account/verify", { code }, 303);
     await visit('/account/reorder', {reference}, 404);
     await Account.updateOne({email}, {role: 'staff'});
     await visit('/account/login', {email, password}, 400);
     await visit('/account/login', {email, password: password+'new', address: 'Ignored', location: 'London'}, 303);
-    assert.doesNotMatch(await visit('/cart'), /Ignored/);
+    await visit("/account/verify", { code }, 303);
+    assert.equal(destination, "/account/staff");
+    await visit('/cart', null, 302);
+    assert.equal(destination, '/account/staff');
+    assert.doesNotMatch(await visit('/account/addresses'), /Ignored/);
     assert.match(await visit('/listings/' + item.id + '/edit'), /Update stock/);
     await visit(stockPath, { previous: 3, stock: 50 }, 409);
     await visit(stockPath, { previous: 0, stock: -1 }, 400);
@@ -134,7 +167,7 @@ test("Guest, customer and staff account flows", async t => {
         assert.match(detail, /class="new-product-card"/);
         assert.match(detail, /Limited stock available/);
         assert.match(detail, /href="[^"]+\/edit"[^>]*>Edit</);
-        assert.match(detail, /quantity-decrease[\s\S]+quantity-increase[\s\S]+Add to cart/);
+        assert.doesNotMatch(detail, /quantity-decrease|quantity-increase|Add to cart/);
         const header = detail.slice(detail.indexOf('class="new-product-card-heading"'), detail.indexOf('id="productPurchase"'));
         assert.match(header, /Home Delivery \/ Pick Up from Store available/);
         assert.match(header, /class="detail-back" href="\/listings" aria-label="Return to All Products"[^>]*>\s*<svg/);

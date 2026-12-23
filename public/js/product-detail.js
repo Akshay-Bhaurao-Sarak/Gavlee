@@ -17,7 +17,7 @@
         const price = Number(select?.selectedOptions[0]?.dataset.price ?? form.dataset.price);
         let cart;
         try {
-            cart = JSON.parse(localStorage.getItem("gavleeCart") || "[]");
+            cart = JSON.parse(localStorage.getItem(document.body.dataset.cartKey) || "[]");
             if (!Array.isArray(cart)) throw new Error();
         } catch {
             add.disabled = decrease.disabled = increase.disabled = true;
@@ -68,7 +68,7 @@
         if (existing) Object.assign(existing, item, { quantity: Number(existing.quantity) + quantity });
         else cart.push(item);
         try {
-            localStorage.setItem("gavleeCart", JSON.stringify(cart));
+            localStorage.setItem(document.body.dataset.cartKey, JSON.stringify(cart));
         } catch {
             message.textContent = "Could not save your cart. Check browser storage and try again.";
             return;

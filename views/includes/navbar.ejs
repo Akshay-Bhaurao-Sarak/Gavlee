@@ -5,7 +5,7 @@
             <img src="/logo.png" alt="My Logo" height="45">
         </span>
 
-        <% if (typeof member !== "undefined" && member) { %>
+        <% if (typeof member !== "undefined" && member && !manager) { %>
             <%- include("location.ejs") %>
         <% } %>
         <button class="navbar-toggler" type="button"
@@ -22,17 +22,22 @@
             <div class="navbar-nav">
                 <a class="nav-link" href="/home">Home</a>
                 <a class="nav-link" href="/listings">All Products</a>
-                <a class="nav-link" href="/listings/new">Add Products</a>
+                <% if (manager) { %>
+                  <a class="nav-link" href="/listings/new">Add Products</a>
+                  <a class="nav-link" href="/account/staff">Dashboard</a>
+                <% } %>
                 <a class="nav-link" href="/inventor">Inventor</a>
             </div>
         </div>
 
         <div class="navbar-actions">
             <%- include("accountMenu.ejs", { member: typeof member !== "undefined" && member }) %>
+            <% if (!manager) { %>
             <a class="navbar-cart-btn" href="/cart" aria-label="Shopping cart">
                 <i class="fa-solid fa-cart-shopping" aria-hidden="true"></i>
                 <%# The catalog and cart scripts update this badge from local storage. %><span class="navbar-cart-count" hidden>0</span>
             </a>
+            <% } %>
         </div>
     </div>
 </nav>

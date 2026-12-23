@@ -88,8 +88,12 @@
             box-shadow: 0 0 4px 1px #39250f;
         }
     </style>
+    <% if (demo) { %><link rel="stylesheet" href="/css/demo.css"><% } %>
 </head>
 <body>
+    <% if (demo) { %>
+      <aside class="demo-bar demo-intro"><span>Demo access</span><%- include("../includes/demoLogin") %></aside>
+    <% } %>
     <section class="intro-start" id="intro-start" aria-label="Welcome to Gavlee">
         <img src="/logo.png" alt="Gavlee">
         <button id="start-button" type="button">Click to Start</button>
@@ -142,6 +146,7 @@
         });
         intro.src = "/videos/gavlee_intro_final_v2.mp4";
         startButton.addEventListener("click", () => {
+            document.querySelector(".demo-intro")?.setAttribute("hidden", "");
             startButton.disabled = true;
             frame.hidden = false;
             intro.play().catch(openHome);

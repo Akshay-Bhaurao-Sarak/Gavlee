@@ -3,7 +3,19 @@
   <p class="home-kicker">GAVLEE · <%= page === "staff" ? "STORE OPERATIONS" : "MY ACCOUNT" %></p>
   <h1><%= title %></h1>
   <% if (message) { %><p role="status"><%= message %></p><% } %>
-  <% if (["login","signup"].includes(page)) { %>
+  <% if (demo && ["login", "signup"].includes(page)) { %>
+    <section class="account-panel">
+      <p><%= page === "signup" ? "Sign-up is paused for this demo." : "No email or password needed." %> Choose Customer or Store Manager above<%= member ? "." : " and select Log In." %></p>
+      <% if (page === "login") { %><a href="/account/signup">Create Account</a><% } %>
+    </section>
+  <% } else if (page === "verify") { %>
+    <form method="post" class="account-panel">
+      <p>Enter the six-digit code we emailed you. It expires in 10 minutes. Use this browser to finish.</p>
+      <label>Verification code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></label>
+      <button type="submit">Verify and continue</button>
+    </form>
+    <p>Need another code? After one minute, restart <a href="/account/login">login</a> or <a href="/account/signup">registration</a>.</p>
+  <% } else if (["login","signup"].includes(page)) { %>
     <form method="post" class="account-panel">
       <% if (page === "signup") { %><label>Name<input name="name" autocomplete="name" maxlength="70" required></label><% } %>
       <label>Email<input type="email" autocomplete="email" name="email" maxlength="254" required></label>
@@ -91,11 +103,11 @@
       <label><input type="checkbox" name="sms" <%= member.sms ? "checked" : "" %>> SMS</label>
       <label><input type="checkbox" name="whatsapp" <%= member.whatsapp ? "checked" : "" %>> WhatsApp</label>
       <p>Preferences are saved for when messaging is available.</p>
-      <details>
+      <% if (!demo) { %><details>
         <summary>Change password</summary>
         <label>Current password<input name="current" type="password" autocomplete="current-password" maxlength="128"></label>
         <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128"></label>
-      </details>
+      </details><% } %>
       <button>Save profile</button>
     </form>
   <% } else if (page === "addresses") { %>

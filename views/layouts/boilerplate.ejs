@@ -15,8 +15,15 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
     <%- block("head").toString() %>
+    <% if (demo) { %><link rel="stylesheet" href="/css/demo.css"><% } %>
 </head>
-<body>
+<body data-cart-key="<%= demo ? 'gavleeDemoCart' : 'gavleeCart' %>">
+    <% if (demo) { %>
+      <aside class="demo-bar">
+        <span>Shared demo · Use sample details only</span>
+        <%- include("../includes/demoLogin") %>
+      </aside>
+    <% } %>
     <%- include("../includes/navbar.ejs") %>
 
     <%# ejs-mate supplies the rendered page markup here. %>

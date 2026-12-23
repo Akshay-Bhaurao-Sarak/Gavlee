@@ -23,7 +23,7 @@
             <path d="M20 12H4m7-7-7 7 7 7"/>
           </svg>
         </a>
-        <a href="/listings/<%= listing.id %>/edit" class="btn btn-outline-light">Edit</a>
+        <% if (manager) { %><a href="/listings/<%= listing.id %>/edit" class="btn btn-outline-light">Edit</a><% } %>
       </div>
     </div>
 
@@ -47,6 +47,7 @@
           <% } %>
         </div>
       </div>
+      <% if (!manager) { %>
       <div class="new-product-form-actions">
         <div class="detail-quantity">
           <span id="quantityLabel">Quantity</span>
@@ -61,8 +62,9 @@
         </button>
       </div>
       <p role="status" class="detail-message"></p>
+      <% } %>
     </form>
   </section>
 </main>
-<script defer src="/js/product-detail.js"></script>
+<% if (!manager) { %><script defer src="/js/product-detail.js"></script><% } %>
 <script defer src="/js/stock-count.js"></script>
