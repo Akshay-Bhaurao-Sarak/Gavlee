@@ -162,7 +162,7 @@ async function render(req, res, message = "") {
     const milkQuote = page === "milk" && req.app.locals.milkEnabled ? await milkJobs.quote() : null;
     const credits = page === "wallet" ? await MilkCashback.find({ account: member._id }).sort("-month").limit(12) : [];
     const inventory = page === "staff" ? require("../utils/catalog").alerts() : null;
-    res.render("account", { inventory, page, title: pages[page], message, orders, customers, milkQuote, credits });
+    res.render("account", { inventory, page, title: res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
 }
 router.get("/staff/alerts", (req, res) => {
     res.render("includes/stockAlerts", { inventory: require("../utils/catalog").alerts() });

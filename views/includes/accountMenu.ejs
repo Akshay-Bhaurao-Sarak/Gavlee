@@ -29,11 +29,7 @@
       </form>
     <% } else { %>
       <img class="account-guest-avatar" src="/profile.png" alt="" width="88" height="88">
-      <% if (demo) { %>
-        <form action="/account/login" method="post"><button>Log In</button></form>
-      <% } else { %>
-        <a href="/account/login"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
-      <% } %>
+      <a href="<%= demo ? "/" : "/account/login" %>"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>Log In</a>
       <a href="/account/signup"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Create Account</a>
 
     <% } %>

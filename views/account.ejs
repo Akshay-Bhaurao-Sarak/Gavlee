@@ -5,7 +5,7 @@
   <% if (message) { %><p role="status"><%= message %></p><% } %>
   <% if (demo && ["login", "signup"].includes(page)) { %>
     <section class="account-panel">
-      <p><%= page === "signup" ? "Sign-up is paused for this demo." : "No email or password needed." %> Choose Customer or Store Manager above<%= member ? "." : " and select Log In." %></p>
+      <p><%= page === "signup" ? "Sign-up is paused for this demo." : "No email or password needed." %> <a href="/">Choose a profile</a></p>
       <% if (page === "login") { %><a href="/account/signup">Create Account</a><% } %>
     </section>
   <% } else if (page === "verify") { %>

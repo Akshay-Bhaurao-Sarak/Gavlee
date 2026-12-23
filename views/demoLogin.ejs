@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> | Gavlee</title>
+  <link rel="icon" href="/gavlee-favicon-large.ico">
+  <style>
+    body { margin: 0; background: #030303; color: #f5f1e6; font: 16px system-ui, sans-serif; display: grid; min-height: 100dvh; place-items: center; }
+    main { text-align: center; width: min(88vw, 23rem); }
+    img { width: 10rem; }
+    h1 { font-size: clamp(1.4rem, 6vw, 2rem); margin: 1.5rem 0; }
+    button { font: inherit; font-weight: 700; width: 100%; border: none; padding: 1rem; border-radius: 2rem; background: #edc779; color: #18150f; cursor: pointer; }
+    button:hover { background: #ffdf9e; }
+    nav { display: flex; justify-content: space-evenly; margin: 1.5rem 0; }
+    a { color: inherit; text-underline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/logo.png" alt="Gavlee">
+    <h1><%= title %></h1>
+    <form method="post" action="/account/login">
+      <input type="hidden" name="role" value="<%= role %>">
+      <button type="submit">Log In</button>
+    </form>
+    <nav><a href="/">Change profile</a><a href="/account/signup">Sign Up</a></nav>
+  </main>
+</body>
+</html>
