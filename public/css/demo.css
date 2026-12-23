@@ -1,17 +1,14 @@
-.demo-bar {
-    width: 100vw;
-    margin-inline: calc(50% - 50vw);
-    background: #000;
-    color: #f5f1e6;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-    padding: 7px 16px;
-    font: 12px/1.4 "Plus Jakarta Sans", system-ui, sans-serif;
+/* Keep the switch outside the avatar's menu and its click target. */
+.custom-navbar .demo-login {
+    margin: 0 0 0 auto;
+    flex-shrink: 0;
 }
-.demo-login, .demo-roles { display: flex; align-items: center; gap: 6px; margin: 0; }
-.demo-roles { background: #28322d; padding: 3px; border-radius: 30px; gap: 0; }
+.custom-navbar .demo-login + .navbar-actions {
+    margin-left: 1rem;
+    padding-left: 1rem;
+    border-left: 1px solid #d7b56e55;
+}
+.demo-roles { display: flex; align-items: center; border: 1px solid #d7b56e66; background: #28322d; padding: 3px; border-radius: 30px; gap: 0; }
 .demo-roles label { position: relative; margin: 0; cursor: pointer; }
 .demo-roles input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .demo-roles span, .demo-login button {
@@ -26,12 +23,22 @@
 }
 .demo-roles input:checked + span { background: #f5f1e6; color: #143b27; }
 .demo-login button { cursor: pointer; background: #e8bf58; color: #171508; }
-.demo-signup { color: #f5f1e6; white-space: nowrap; padding: 6px 3px; font-size: 12px; }
-.demo-signup:hover { color: #e8bf58; }
-.demo-login { flex-wrap: wrap; justify-content: center; }
-.demo-login button:hover { background: #f7d985; }
-.demo-roles input:focus-visible + span, .demo-login button:focus-visible { outline: 2px solid #e8bf58; outline-offset: 2px; }
-@media (max-width: 620px) {
-    .demo-bar { flex-direction: column-reverse; gap: 4px; padding: 6px 3px; text-align: center; }
-    .demo-roles span, .demo-login button { padding: 9px 10px; font-size: 12px; }
+.demo-roles input:focus-visible + span { outline: 2px solid #e8bf58; outline-offset: 2px; }
+@media (max-width: 991px) {
+    .demo-roles span { padding: 9px 8px; font-size: 12px; }
+    .custom-navbar .demo-login + .navbar-actions { margin-left: 10px; padding-left: 10px; }
+}
+@media (max-width: 480px) {
+    .custom-navbar:has(.demo-login) > .container-fluid { padding-inline: 6px; }
+    .custom-navbar:has(.demo-login) .navbar-brand { margin-right: 3px; }
+    .custom-navbar:has(.demo-login) .navbar-toggler { margin-left: 4px; padding: 5px; font-size: 1rem; }
+    .custom-navbar .demo-login + .navbar-actions { gap: 4px; margin-left: 7px; padding-left: 7px; }
+    .demo-login + .navbar-actions .navbar-cart-btn { width: 30px; }
+    .demo-roles span { padding-inline: 6px; font-size: 11px; }
+}
+@media (max-width: 374px) {
+    .custom-navbar:has(.demo-login) .navbar-brand img { height: 30px; }
+    .custom-navbar:has(.demo-login) .navbar-toggler { padding-inline: 2px; }
+    .demo-login + .navbar-actions summary img { width: 30px; height: 30px; }
+    .demo-roles span { padding-inline: 4px; font-size: 10px; }
 }
