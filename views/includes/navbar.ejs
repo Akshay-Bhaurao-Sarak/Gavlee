@@ -30,9 +30,6 @@
         </div>
 
         <div class="navbar-actions">
-            <% if (demo && typeof homePage !== "undefined" && homePage) { %>
-                <%- include("demoLogin.ejs") %>
-            <% } %>
             <%- include("accountMenu.ejs", { member: typeof member !== "undefined" && member }) %>
             <% if (!manager) { %>
             <a class="navbar-cart-btn" href="/cart" aria-label="Shopping cart">
