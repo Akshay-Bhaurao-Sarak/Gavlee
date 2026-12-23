@@ -20,7 +20,7 @@
 <body data-cart-key="<%= demo ? 'gavleeDemoCart' : 'gavleeCart' %>">
     <% if (demo) { %>
       <aside class="demo-bar">
-        <span>Shared demo · Use sample details only</span>
+        <span><%= preview ? "Preview · Sample products only. Saving and checkout are offline." : "Shared demo · Use sample details only" %></span>
         <%- include("../includes/demoLogin") %>
       </aside>
     <% } %>
@@ -28,6 +28,14 @@
 
     <%# ejs-mate supplies the rendered page markup here. %>
     <div class="container"><%- body %></div>
+    <% if (preview) { %>
+      <script>
+        document.querySelectorAll(".container form:not(#productPurchase)").forEach(form => {
+          form.inert = true;
+          form.addEventListener("submit", event => event.preventDefault());
+        });
+      </script>
+    <% } %>
 
     <%- include("../includes/footer.ejs") %>
 

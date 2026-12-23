@@ -93,6 +93,8 @@ const mode = process.env.AUTH_MODE || "demo";
 if (!["live", "demo"].includes(mode)) throw new Error("AUTH_MODE must be demo or live");
 const demo = app.locals.demo = mode === "demo";
 const databaseName = demo ? liveDatabase + "_demo" : liveDatabase;
+app.locals.preview = false;
+app.locals.deliveryFee = DELIVERY_FEE;
 app.locals.mapsBrowserKey = process.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || "";
 app.locals.mapsMapId = process.env.GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID";
 app.set("view engine", "ejs");
@@ -111,6 +113,10 @@ app.engine('ejs', ejsMate);
 // Paths such as /images/milk.jpeg map to files under public/.
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/leaflet", express.static(path.join(__dirname, "node_modules/leaflet/dist")));
+app.get("/ready", (req, res) => {
+    const connected = mongoose.connection.readyState === 1;
+    res.status(demo || connected ? 200 : 503).json({ mode, databaseConnected: connected });
+});
 app.get("/health", (req, res) => {
     const connected = mongoose.connection.readyState === 1;
     res.status(connected ? 200 : 503).json({ status: connected ? "ok" : "database unavailable" });
@@ -119,7 +125,24 @@ app.get("/health", (req, res) => {
 const { outside, resolveLocation, checkoutAddress, formatAddress, LocationError } = require("./utils/location");
 const accounts = require("./routes/account");
 app.post("/account/:page", validate.account);
-app.use(["/listings", "/orders", "/account"], requireDatabase);
+if (demo) {
+    const preview = require("./routes/preview");
+    let retryAt = 0;
+    app.use(async (req, res, next) => {
+        if (Date.now() >= retryAt) {
+            try {
+                await connectToDatabase();
+                return next();
+            } catch {
+                retryAt = Date.now() + 30000;
+                console.warn("Demo database unavailable. Serving sample products in read-only mode.");
+            }
+        }
+        return preview(req, res, next);
+    });
+} else {
+    app.use(["/listings", "/orders", "/account"], requireDatabase);
+}
 // Serve suggestions before session middleware, including for signed-in users.
 app.get("/api/products/suggest", (req, res) => {
     const q = req.query.q;
@@ -497,8 +520,11 @@ async function startServer() {
         await connectToDatabase();
     } catch (error) {
         console.error("MongoDB connection failed:", error.message);
-        process.exitCode = 1;
-        return;
+        if (!demo) {
+            process.exitCode = 1;
+            return;
+        }
+        console.warn("Starting the read-only demo until MongoDB reconnects.");
     }
 
     if (!demo && !production && process.env.MONGODB_URI?.trim().startsWith("mongodb+srv://")) {
@@ -510,7 +536,7 @@ async function startServer() {
         void scheduleSync();
     }
 
-    const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+    const topology = demo ? {} : await mongoose.connection.db.admin().command({ hello: 1 });
     app.locals.milkEnabled = !demo && process.env.MILK_SCHEDULER !== "off" &&
         Boolean(topology.setName || topology.msg === "isdbgrid");
     if (app.locals.milkEnabled) require("./jobs/milk").startScheduler();

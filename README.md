@@ -7,6 +7,8 @@ Gavlee is a dairy-commerce application for browsing products, managing inventory
 
 Run `npm start` or `npm run dev` with MongoDB available. Demo mode is the default for all startup methods, including `nodemon app.js`, `node app.js` and hosted imports. Choose Customer or Store Manager and click Log In. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. Signup and email verification are inactive.
 
+When the demo database cannot connect, a read-only preview supports role selection, login, the dashboard and catalog browsing. Preview cookies are ignored by database-backed routes. Saving and checkout require MongoDB. The /health endpoint reports database health while /ready allows the read-only demo to start.
+
 The shared `gavlee_demo` database starts with sample products. All demo managers can change the demo catalog and view demo orders, so use fictional details only. Demo mode skips Atlas catalog sync, scheduled milk jobs and real payments. The database user needs access to `gavlee_demo`. The database shell and manual seed tools still target the live database.
 
 For real accounts set `AUTH_MODE=live` in the environment, configure SMTP and restart. Live mode uses `gavlee` and requires verified credentials. Never import customer data into the demo database.
@@ -61,7 +63,7 @@ The local checkpoint is ignored by Git. Keep it in place so the next run can dis
 
 ## Deploying to Railway
 
-Create a Railway service from this repository. In the service's **Variables** tab, add `MONGODB_URI` with the complete Atlas connection string from the private `.env` file, then review and deploy the staged variable change. If the service already has `MONGODB_PASSWORD`, the app uses it with the Gavlee Atlas database user and cluster. Railway uses `npm start`, listens on its injected `PORT`, and checks `/health` before promoting the deployment.
+Create a Railway service from this repository. In the service's **Variables** tab, add `MONGODB_URI` with the complete Atlas connection string from the private `.env` file, then review and deploy the staged variable change. If the service already has `MONGODB_PASSWORD`, the app uses it with the Gavlee Atlas database user and cluster. Railway uses `npm start`, listens on its injected `PORT`, and checks `/ready` before promoting the deployment.
 
 ## Customer accounts and store staff
 
