@@ -786,6 +786,9 @@ font-weight:400 !important;
     text-align: center;
     white-space: nowrap;
 }
+.listing-card-actions > .edit-product {
+    grid-column: 2;
+}
 .listing-card-actions > .cart-add-button {
     border-color: #198754;
     background: #198754;

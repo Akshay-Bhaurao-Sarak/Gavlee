@@ -141,9 +141,9 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/login', {email, password}, 400);
     await visit('/account/login', {email, password: password+'new', address: 'Ignored', location: 'London'}, 303);
     await visit("/account/verify", { code }, 303);
-    assert.equal(destination, "/account/staff");
+    assert.equal(destination, "/home");
     await visit('/cart', null, 302);
-    assert.equal(destination, '/account/staff');
+    assert.equal(destination, '/home');
     assert.doesNotMatch(await visit('/account/addresses'), /Ignored/);
     assert.match(await visit('/listings/' + item.id + '/edit'), /Update stock/);
     await visit(stockPath, { previous: 3, stock: 50 }, 409);

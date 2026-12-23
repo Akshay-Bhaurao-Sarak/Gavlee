@@ -72,7 +72,7 @@ async function demoLogin(req, res) {
         await Account.updateOne({ _id: previous._id }, { $unset: { session: 1, expires: 1 } });
     }
     await signIn(account, res);
-    return res.redirect(303, staff ? "/account/staff" : "/home");
+    return res.redirect(303, "/home");
 }
 
 const Challenge = require("../models/emailChallenge");
@@ -127,7 +127,7 @@ async function verify(req, res, fail) {
     if (!user) return invalid();
     await signIn(user, res);
     res.clearCookie("gavleeVerify", cookie);
-    return res.redirect(303, user.isStaff ? "/account/staff" : "/account/orders");
+    return res.redirect(303, user.isStaff ? "/home" : "/account/orders");
 }
 
 const pages = {

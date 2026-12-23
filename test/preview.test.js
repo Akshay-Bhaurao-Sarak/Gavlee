@@ -17,6 +17,7 @@ test("Offline demo handles role switching without database access or writes", as
         if (path.startsWith("/account/login?")) {
             assert.equal(response.headers.get("referrer-policy"), "same-origin");
         }
+        if (path === "/account/login" && status === 303) assert.equal(response.headers.get("location"), "/home");
         const html = await response.text();
         assert.equal(response.status, status, path + html.slice(0, 200));
         cookie = response.headers.get("set-cookie")?.split(";")[0] ?? cookie;
@@ -36,7 +37,13 @@ test("Offline demo handles role switching without database access or writes", as
     await visit("/cart");
     assert.match(await visit("/cart"), /PCMC, Pune/);
     await visit("/account/staff", null, 403);
+    const customerHome = await visit("/home");
+    assert.match(customerHome, /<\/nav>[\s\S]*class="demo-bar"[\s\S]*Find your favourites/);
     await visit("/account/login", { role: "staff" }, 303, browser);
+    const managerHome = await visit("/home");
+    assert.match(managerHome, /<\/nav>[\s\S]*class="demo-bar"/);
+    assert.doesNotMatch(managerHome, /Find your favourites|Dashboard|Shared demo|Use sample details only/);
+    assert.doesNotMatch(await visit("/listings"), /demo-bar|demo-roles|Dashboard/);
     assert.match(await visit("/account/staff"), /Store Dashboard/);
     assert.match(await visit("/listings"), /Edit Product/);
     await visit("/listings/new");

@@ -34,9 +34,9 @@
       <% } %>
       <button type="submit"><%= signup ? "Create Account" : "Log In" %></button>
     </form>
-    <nav><a href="/">Change profile</a>
+    <nav>
       <% if (signup) { %><a href="/account/login?role=customer">Log In</a>
-      <% } else { %><a href="/account/signup"><%= role === "staff" ? "Customer Sign Up" : "Sign Up" %></a><% } %>
+      <% } else { %><a href="/account/signup">Sign Up</a><% } %>
     </nav>
   </main>
 </body>
