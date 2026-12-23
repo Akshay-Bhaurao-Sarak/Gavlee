@@ -28,6 +28,7 @@ if (process.env.RAILWAY_ENVIRONMENT_ID) app.set("trust proxy", 1);
 app.use(helmet({
     // Existing checkout and map templates depend on inline scripts and external resources.
     contentSecurityPolicy: false,
+    referrerPolicy: { policy: "same-origin" },
     crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     strictTransportSecurity: production,
 }));
@@ -133,7 +134,7 @@ app.get(["/account/login", "/account/signup"], (req, res, next) => {
         res.locals.loginTitle = title;
         return next();
     }
-    res.set("Cache-Control", "private, no-store").render("demoLogin", { role, title, signup });
+    res.set("Cache-Control", "private, no-store").render("demoLogin", { role, title, signup, visitor: signup ? crypto.randomUUID() : null });
 });
 app.post("/account/:page", validate.account);
 if (demo) {
