@@ -30,7 +30,7 @@
     <div class="container"><%- body %></div>
     <% if (preview) { %>
       <script>
-        document.querySelectorAll(".container form:not(#productPurchase)").forEach(form => {
+        document.querySelectorAll(".container form:not(#productPurchase):not(#checkoutForm)").forEach(form => {
           form.inert = true;
           form.addEventListener("submit", event => event.preventDefault());
         });

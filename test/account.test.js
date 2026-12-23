@@ -84,7 +84,7 @@ test("Guest, customer and staff account flows", async t => {
     await visit("/listings/new", null, 403);
     const savedCart = await visit('/cart');
     assert.match(savedCart, /Test street, Pune/);
-    assert.doesNotMatch(savedCart, /id="newAddressEntry"/);
+    assert.match(savedCart, /value="home" checked[\s\S]*Use another address/);
     await visit('/account/staff', null, 403);
     await visit('/account/staff/alerts', null, 403);
     assert.doesNotMatch(await visit('/home'), /Store Dashboard/);
@@ -108,7 +108,7 @@ test("Guest, customer and staff account flows", async t => {
     assert.match(await visit('/account/wallet'), /1234/);
     assert.match(await visit('/account/milk'), /Vacation mode/);
     await visit('/account/profile', {name: 'Customer', current: password, password: password+'new'}, 303);
-    const item = await Listing.create({title: 'Milk', price: '40', stock: 3, storePickup: true});
+    const item = await Listing.create({title: 'Milk', price: '40', stock: 4, storePickup: true});
     const stockPath = '/listings/' + item.id + '/stock';
     await visit(stockPath, { previous: 3, stock: 100 }, 403);
     const body = {items: [{id: item.id, quantity: 1, fulfillment: 'delivery'}], ...home, paymentMethod: 'cod'};
@@ -116,6 +116,13 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/orders', { items: [{ id: item.id, quantity: 1, fulfillment: 'pickup' }], paymentMethod: 'pay-at-store' }, 201);
     assert.doesNotMatch(await visit('/home'), /Track Delivery/);
     await visit('/account/track', null, 302);
+    const single = JSON.parse(await visit('/orders', { ...body, destination: 'new', address: 'Sample office' }, 201));
+    const order = await require("../models/order").findOne({ reference: single.reference });
+    assert.match(order.address, /Sample office, Pune/);
+    const nextCart = await visit('/cart');
+    assert.match(nextCart, /value="home" checked[\s\S]*Home address, Pune/);
+    assert.match(nextCart, /Office 3, Mumbai/);
+    assert.doesNotMatch(nextCart, /Sample office/);
     const {reference} = JSON.parse(await visit('/orders', {items: body.items, destination: 'drop', paymentMethod: 'cod'}, 201));
     assert.match(await visit('/home'), /Track Delivery/);
     assert.match(await visit('/account/track'), /Office 3, Mumbai/);

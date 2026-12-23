@@ -18,20 +18,28 @@
       <fieldset class="checkout-choice-group delivery-address-options" id="deliveryAddressOptions" hidden>
         <% const home = member?.addresses[0], drop = member?.drop; %>
         <legend>Delivery address</legend>
-        <% if (home?.area && drop) { %>
-          <label class="checkout-choice"><input type="radio" name="destination" value="home"><span><strong>Home</strong><small><%= member.deliveryAddress %></small></span></label>
-          <label class="checkout-choice"><input type="radio" name="destination" value="drop" checked><span><strong>One-time drop</strong><small><%= drop.address %>, <%= drop.locationLabel || drop.area %></small></span></label>
-        <% } else if (home?.area || drop) { %>
-          <input type="hidden" name="destination" value="<%= drop ? 'drop' : 'home' %>">
-          <div class="confirmed-address"><%= drop ? [drop.address, drop.locationLabel || drop.area].join(", ") : member.deliveryAddress %></div>
+        <% if (home?.area) { %>
+          <label class="checkout-choice"><input type="radio" name="destination" value="home" checked><span><strong>Default address</strong><small><%= member.deliveryAddress %></small></span></label>
+        <% } %>
+        <% if (drop) { %>
+          <label class="checkout-choice"><input type="radio" name="destination" value="drop" <%= home?.area ? "" : "checked" %>><span><strong>One-time drop</strong><small><%= drop.address %>, <%= drop.locationLabel || drop.area %></small></span></label>
+        <% } %>
+        <% if (home?.area || drop) { %>
+          <label class="checkout-choice"><input type="radio" name="destination" value="new"><span><strong>Use another address</strong><small>For this order only</small></span></label>
         <% } else { %>
           <input type="hidden" name="destination" value="new">
-          <div class="new-address-entry" id="newAddressEntry" hidden>
-            <%- include("../includes/locationFields.ejs", { place: null, mandatory: false }) %>
-            <button class="address-confirm-button" type="button" id="confirmAddress">Deliver to this address</button>
-          </div>
-          <div class="confirmed-address" id="confirmedAddress" hidden></div>
         <% } %>
+        <div class="new-address-entry" id="newAddressEntry" hidden>
+          <% if (preview) { %>
+            <label>Flat, building and street<input name="address" maxlength="160"></label>
+            <label>Locality and city<input name="location" maxlength="100"></label>
+            <input type="hidden" name="selectedPoint">
+          <% } else { %>
+            <%- include("../includes/locationFields.ejs", { place: null, mandatory: false }) %>
+          <% } %>
+          <button class="address-confirm-button" type="button" id="confirmAddress">Deliver to this address</button>
+        </div>
+        <div class="confirmed-address" id="confirmedAddress" hidden></div>
       </fieldset>
       <fieldset class="checkout-choice-group checkout-payment-group" id="checkoutPaymentOptions">
         <legend>Payment method</legend>
@@ -91,13 +99,14 @@
     const addressEntry = document.getElementById("newAddressEntry");
     const confirmedView = document.getElementById("confirmedAddress");
     const destination = () => checkoutForm.elements.destination.value;
-    const addressData = () => !addressEntry ? { destination: destination() } : ({
+    const addressData = () => destination() !== "new" ? { destination: destination() } : ({
       destination: destination(),
       address: checkoutForm.elements.address.value.trim(),
       location: checkoutForm.elements.location.value.trim(),
       selectedPoint: checkoutForm.elements.selectedPoint.value,
     });
     let confirmedAddress = "";
+    const previewOnly = <%= preview %>;
     const guest = <%= !member %>;
     if (guest) {
       try {
@@ -268,7 +277,7 @@
         confirmedView.textContent = confirmedAddress;
       }
       const addressReady = !enteringAddress || Boolean(confirmedAddress);
-      document.getElementById("placeOrder").disabled = !addressReady;
+      document.getElementById("placeOrder").disabled = previewOnly || !addressReady;
       document.getElementById("checkoutPaymentOptions").hidden = !addressReady;
       // Pick a visible payment method when switching between pickup and delivery.
       const validMethod = [...paymentInputs].find(input => !input.closest("[hidden]") && input.checked);
@@ -277,7 +286,7 @@
         if (defaultMethod) defaultMethod.checked = true;
       }
       const method = [...paymentInputs].find(input => input.checked)?.value;
-      document.getElementById("placeOrder").textContent = method === "online" ? "Pay Online" : method === "cod" ? "Place Order" : "Place Pickup Order";
+      document.getElementById("placeOrder").textContent = previewOnly ? "Preview only · Ordering offline" : method === "online" ? "Pay Online" : method === "cod" ? "Place Order" : "Place Pickup Order";
     }
 
     document.getElementById("confirmAddress")?.addEventListener("click", async () => {
@@ -379,6 +388,7 @@
     });
     checkoutForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (previewOnly) return;
       if (!document.getElementById("deliveryAddressOptions").hidden && destination() === "new" && !confirmedAddress) return;
       errorElement.hidden = true;
       const submitButton = document.getElementById("placeOrder");

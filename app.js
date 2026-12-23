@@ -124,14 +124,16 @@ app.get("/health", (req, res) => {
 // Catalog, account and order routes need MongoDB even for guest requests.
 const { outside, resolveLocation, checkoutAddress, formatAddress, LocationError } = require("./utils/location");
 const accounts = require("./routes/account");
-app.get("/account/login", (req, res, next) => {
-    const role = req.query.role === "staff" ? "staff" : "customer";
-    const title = role === "staff" ? "Store Manager Login" : "Customer Login";
+app.get(["/account/login", "/account/signup"], (req, res, next) => {
+    const signup = req.path === "/account/signup";
+    if (signup && !demo) return next();
+    const role = !signup && req.query.role === "staff" ? "staff" : "customer";
+    const title = signup ? "Create Customer Account" : role === "staff" ? "Store Manager Login" : "Customer Login";
     if (!demo) {
         res.locals.loginTitle = title;
         return next();
     }
-    res.set("Cache-Control", "private, no-store").render("demoLogin", { role, title });
+    res.set("Cache-Control", "private, no-store").render("demoLogin", { role, title, signup });
 });
 app.post("/account/:page", validate.account);
 if (demo) {
@@ -293,7 +295,7 @@ app.post("/orders", validate.order, async (req, res, next) => {
                     reference: `REF${crypto.randomBytes(8).toString("hex").toUpperCase()}`,
                     customer: { name: customerName, phone: customerPhone, email: customerEmail },
                     fulfillment, address: deliveryAddress,
-                    temporaryDrop: hasDelivery ? member?.drop?._id : undefined,
+                    temporaryDrop: hasDelivery && req.body.destination === "drop" ? member?.drop?._id : undefined,
                     deliveryPoint: place ? { lat: place.lat, lng: place.lng } : undefined,
                     paymentMethod, subtotal, gst, shipping, total,
                     status: "pending",

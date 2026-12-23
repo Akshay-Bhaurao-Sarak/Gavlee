@@ -1,5 +1,6 @@
 // A separate, read-only router. A preview role must never reach database routes.
 const router = require("express").Router();
+const { defaultHome, demoProfile, sampleDetails } = require("../utils/demoProfile");
 const Account = require("../models/account");
 const Listing = require("../models/listing");
 const { ProductTrie } = require("../utils/structures");
@@ -11,16 +12,25 @@ for (const product of products) search.insert(product);
 const cookie = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" };
 
 router.use((req, res, next) => {
-    const role = req.headers.cookie?.match(/(?:^|;\s*)gavleePreview=(customer|staff)(?:;|$)/)?.[1];
+    const session = req.headers.cookie?.match(/(?:^|;\s*)gavleePreview=(customer|staff)(?:\.([a-zA-Z0-9_-]+))?(?:;|$)/);
+    const role = session?.[1];
+    let profile;
+    if (session?.[2]) {
+        try {
+            profile = sampleDetails(JSON.parse(Buffer.from(session[2], "base64url").toString()));
+        } catch { /* Ignore malformed sample profiles. */ }
+    }
+    res.locals.sample = session?.[2];
     const manager = role === "staff";
     const member = role ? new Account({
-        name: manager ? "Demo Manager" : "Demo Customer", role, email: "demo@example.invalid",
+        name: manager ? "Demo Manager" : profile?.name || "Demo Customer", role, email: "demo@example.invalid",
+        addresses: [profile?.home || defaultHome],
     }) : null;
     res.set("Cache-Control", "private, no-store");
     Object.assign(res.locals, { preview: true, member, manager, canTrack: false });
     next();
 });
-router.post(["/account/login", "/account/logout"], (req, res) => {
+router.post(["/account/login", "/account/signup", "/account/logout"], (req, res) => {
     if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return res.sendStatus(403);
     if (req.headers.origin && URL.parse(req.headers.origin)?.host !== req.get("host")) return res.sendStatus(403);
     if (req.path === "/account/logout") {
@@ -29,7 +39,14 @@ router.post(["/account/login", "/account/logout"], (req, res) => {
     }
     const role = req.body?.role ?? "customer";
     if (!["customer", "staff"].includes(role)) return res.sendStatus(400);
-    res.cookie("gavleePreview", role, cookie);
+    const profile = demoProfile(req.body);
+    if (req.path === "/account/signup" && !profile) return res.sendStatus(400);
+    // Keep only sample display fields in the browser session, never credentials.
+    const sample = profile ? Buffer.from(JSON.stringify({
+        name: profile.name, address: profile.home.address,
+        location: profile.home.area,
+    })).toString("base64url") : res.locals.sample;
+    res.cookie("gavleePreview", sample ? role + "." + sample : role, cookie);
     return res.redirect(303, role === "staff" ? "/account/staff" : "/home");
 });
 router.get("/", (req, res) => res.render("listings/intro"));
@@ -58,6 +75,13 @@ router.get(["/listings/:id", "/listings/:id/edit"], (req, res) => {
 });
 router.get("/cart", (req, res) => res.locals.manager ? res.redirect("/account/staff")
     : res.render("listings/cart", { deliveryFee: req.app.locals.deliveryFee }));
+router.post("/cart/address", (req, res) => {
+    const { address, location } = req.body || {};
+    if (typeof address !== "string" || address.trim().length < 3 || typeof location !== "string" || !location.trim()) {
+        return res.status(400).json({ error: "Enter your building, street and locality." });
+    }
+    res.json({ address: [address.trim(), location.trim()].join(", ") });
+});
 router.post("/cart/pickup-availability", (req, res) => res.json(products.filter(p => req.body?.ids?.includes?.(p.id)).map(p => p.id)));
 router.use((req, res) => res.status(503).json({ error: "Preview only. Changes and checkout require a database connection." }));
 module.exports = router;

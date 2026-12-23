@@ -6,7 +6,7 @@
     <% if (member) { %>
       <div class="account-identity">
         <strong><%= member.name %></strong>
-        <small><%= member.email %></small>
+        <% if (!demo) { %><small><%= member.email %></small><% } %>
         <span><%= member.isStaff ? "Store staff" : member.milk.frequency && !member.milk.paused ? member.milk.frequency + " subscriber" : "Gavlee member" %></span>
       </div>
       <% if (member.isStaff) { %>
