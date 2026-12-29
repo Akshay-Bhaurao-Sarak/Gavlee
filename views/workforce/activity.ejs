@@ -1,0 +1,3 @@
+<section><h2>Latest 150 actions · IST</h2>
+<% if(!events.length){ %><p>New management actions will appear here.</p><% } %>
+<% for(const event of events){ %><div class="work-person"><span><%= stamp(event.at) %></span><strong><%= event.actor %></strong><span><%= event.event %> <%= event.target %></span></div><% } %></section>

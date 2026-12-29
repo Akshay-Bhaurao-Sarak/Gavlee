@@ -37,3 +37,14 @@ test("bounded LRU promotes reads without extending the TTL", t => {
     assert.equal(cache.get("a"), undefined);
     assert.equal(cache.get("c"), 3);
 });
+
+test("reorder estimates exclude expired lots and apply FEFO across consecutive deadlines", () => {
+    const { estimate } = require("../utils/planning");
+    const now = Date.now();
+    const lot = (days, units) => ({ expiresAt: new Date(now + days * 86400000), units });
+    const result = estimate({ stock: 12, batches: [lot(2, 2), lot(-1, 3), lot(1, 5)] }, 28, now);
+    assert.equal(result.daily, 2);
+    assert.equal(result.risk, 3);
+    assert.equal(result.reorder, 0);
+    assert.equal(estimate({stock: 2, batches: []}, 28, now).reorder, 4);
+});

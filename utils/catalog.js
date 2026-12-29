@@ -64,7 +64,7 @@ async function rebuild() {
         let products, version;
         do {
             version = generation;
-            products = await Listing.find().select("title price stock batches").sort({ _id: 1 }).lean();
+            products = await Listing.find().select("title price stock batches hidden").sort({ _id: 1 }).lean();
         } while (generation !== version);
         trie = new ProductTrie();
         expiry = new MinHeap();
@@ -74,7 +74,7 @@ async function rebuild() {
         lots = new Map();
         pages.entries.clear();
         for (const product of products) {
-            trie.insert(product);
+            if (!product.hidden) trie.insert(product);
             indexStock(product, String(product._id));
         }
     })();
@@ -106,8 +106,9 @@ function expireBatches(now) {
     }
 }
 
-function stockLevels() {
+function stockLevels(ids) {
     expireBatches(Date.now());
+    if (ids) return Object.fromEntries(ids.map(id => [id, Math.max(0, Math.floor(low.get(id)?.key ?? 0))]));
     return Object.fromEntries(low.heap.map(({ id, key }) => [id, Math.max(0, Math.floor(key))]));
 }
 

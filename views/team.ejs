@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gavlee · Staff portal</title><link rel="stylesheet" href="/css/workforce.css"></head>
+<body class="team-portal"><main class="workdesk">
+<p class="home-kicker">GAVLEE · STAFF PORTAL</p>
+<% if(!person){ %>
+<section><h1>Staff sign-in</h1><% if(error){ %><p role="alert">Check your login and PIN.</p><% } %>
+<form method="post" action="/team/login">
+<label>Staff login<input name="login" autocomplete="username" required maxlength="12"></label>
+<label>PIN<input name="pin" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{8}" required></label>
+<button>Sign in</button></form></section>
+<% }else{ %>
+<h1><%= person.name %></h1><p><%= person.role %> · <%= config.name||"Gavlee" %> <%= config.branch %></p>
+<form method="post" action="/team/logout"><button>Log out</button></form>
+<form method="get" class="work-row"><label>Month<input type="month" name="month" value="<%= month %>"></label><button>Show month</button></form>
+<% if(access.includes("Notices")){ %><section><h2>Notice board</h2>
+<% if(!config.notices.length){ %><p>No notices.</p><% } %>
+<% for(const n of config.notices){ %><p><%= n.text %> · <%= stamp(n.at) %> IST</p><% } %></section><% } %>
+<% if(access.includes("Schedule")){ %><section><h2>My shifts</h2>
+<p>Morning 5–11 am · Evening 4–9 pm · IST</p>
+<% for(const h of config.holidays.filter(h=>h.date.startsWith(month))){ %><p><%= h.date %> · <%= h.label %></p><% } %>
+<% for(const d of [...ledger.days].sort((a,b)=>a.date.localeCompare(b.date))){ %><p><%= d.date %> · <%= d.shift||"Unassigned" %> <%= d.route %> <%= d.status %> <%= d.start %> <%= d.end %></p><% } %></section><% } %>
+<% if(access.includes("Leave requests")){ %><section><h2>My leave</h2>
+<% for(const d of ledger.days.filter(d=>d.leave)){ %><p><%= d.date %> · <%= d.reason %> · <%= d.leave %></p><% } %>
+<form action="/team/leave" method="post"><label>Date<input type="date" name="day" min="<%= day %>" required></label><label>Reason<input name="reason" maxlength="160" required></label><button>Request leave</button></form></section><% } %>
+<% if(access.includes("Payslips")){ %><section><% if(ledger.paid){ %><%- include("workforce/slip",{record:ledger,p:person}) %><% }else{ %><p>No paid slip for this month.</p><% } %></section><% }} %>
+</main></body></html>

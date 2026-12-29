@@ -1,0 +1,29 @@
+<% if(tab===2){ %>
+<p>Latest 100 recorded payouts</p>
+<% if(!history.length){ %><p>No paid salaries yet.</p><% } %>
+<div class="work-grid"><% for(const record of history){const p=people.find(p=>record.employee.equals(p._id));if(p){ %>
+<section><%- include("slip",{p,record}) %></section><% }} %></div>
+<% }else{ %>
+<form class="work-row" method="get"><input type="hidden" name="tab" value="<%= tab %>"><label>Pay month<input type="month" name="month" value="<%= month %>" required></label><button>Show month</button></form>
+<p>Monthly pay uses the full rate. Enter unpaid leave and late deductions in Staff khata. Daily pay counts present and late days in full, half-days at 50%. Delivery pay uses completed deliveries.</p>
+<% const eligible=people.filter(p=>p.joined.slice(0,7)<=month&&(p.active||!ledger(p).isNew)); %>
+<% if(!eligible.length){ %><p>No eligible staff for this month. <a href="/manage/staff">Staff directory</a></p><% } %>
+<% if(tab===0){ %><p>Mark as paid only after transferring funds. This locks the month and records the payment without sending money.</p><% } %>
+<div class="work-grid">
+<% for(const p of eligible){const record=ledger(p); %><section>
+<% if(tab===0){ %>
+<%- include("slip",{p,record}) %>
+<% if(!record.paid&&calculate(p,record).net>0){ %>
+<form method="post"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="month" value="<%= month %>"><input type="hidden" name="net" value="<%= calculate(p,record).net %>">
+<label>Payment method<select name="mode" required><option value="">Choose method</option><option>UPI</option><option>Cash</option><option>Bank transfer</option></select></label>
+<label class="work-check"><input type="checkbox" required>Payment completed</label>
+<button name="action" value="pay">Mark as paid</button></form><% } %>
+<% }else{ %><h2><%= p.name %></h2>
+<% for(const entry of record.entries){ %><p><%= entry.kind %> · <%= money(entry.amount) %> · <%= entry.note %></p>
+<% if(!record.paid){ %><form method="post"><input type="hidden" name="tab" value="1"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="month" value="<%= month %>"><input type="hidden" name="entry" value="<%= entry.id %>"><button name="action" value="reverse">Remove entry</button></form><% }} %>
+<% if(!record.paid){ %><form method="post">
+<input type="hidden" name="tab" value="1"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="month" value="<%= month %>">
+<label>Entry<select name="kind"><% for(const kind of ["Advance","Dairy credit","Late deduction","Unpaid leave","Other deduction","Bonus"]){ %><option><%= kind %></option><% } %></select></label>
+<label>Amount (₹)<input type="number" name="amount" step="0.01" min="0.01" required></label>
+<label>Reason<input name="note" maxlength="160" required></label><button name="action" value="entry">Add entry</button></form>
+<% }else{ %><p>Paid · month locked</p><% }} %></section><% } %></div><% } %>

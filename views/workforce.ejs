@@ -1,0 +1,24 @@
+<% layout("/layouts/boilerplate") %>
+<% const [label, icon, ...tabs] = sections[section];
+const base="/manage/"+section;
+const path=(i)=>base+"?tab="+i+(section==="shifts"?"&day="+day:section==="payroll"?"&month="+month:"");
+const staffProfile=section==="staff" && person && tab!==2;
+const available=people.filter(p=>p.active && p.joined<=day);
+%>
+<main class="workdesk">
+ <header><p class="home-kicker"><%= config.name || "GAVLEE" %> · STORE MANAGEMENT</p>
+ <% if(staffProfile){ %>
+   <div class="staff-heading">
+     <a class="staff-back" href="/manage/staff" aria-label="Back to employees">←</a>
+     <h1><%= person.name %></h1>
+   </div>
+ <% }else{ %><h1><%= label %></h1><% } %>
+ <% if(preview){ %><p role="status">Offline preview. Connect the database to save changes.</p>
+ <% } %>
+ <% if(saved){ %><p role="status">Changes saved.</p><% } %>
+ </header>
+ <% if(tabs.length>1 && !staffProfile){ %><nav aria-label="<%= label %>">
+ <% tabs.forEach((name,i)=>{ %><a href="<%= path(i) %>" <% if(tab===i){ %>aria-current="page"<% } %>><%= name %></a><% }) %>
+ </nav><% } %>
+ <%- include("workforce/"+section,{available,base,path}) %>
+</main>

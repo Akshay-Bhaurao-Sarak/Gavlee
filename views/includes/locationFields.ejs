@@ -1,7 +1,7 @@
 <div class="place-fields" data-lat="<%= place?.lat %>" data-lng="<%= place?.lng %>">
   <div class="place-search">
     <label>Search for a street, village, locality or landmark
-      <input name="location" value="<%= place?.locationLabel || (place?.query?.startsWith('@') ? place.area : place?.query) %>" placeholder="Kothrud, Pune, India" maxlength="180" autocomplete="off" <%= mandatory ? "required" : "" %>>
+      <input name="location" value="<%= place?.locationLabel || (place?.query?.startsWith('@') ? place.area : place?.query || place?.area) %>" placeholder="Kothrud, Pune, India" maxlength="180" autocomplete="off" <%= mandatory ? "required" : "" %>>
     </label>
     <input type="hidden" name="selectedPoint" value="<%= place?.query?.startsWith('@') ? place.query : '' %>">
     <div class="place-options" role="listbox" aria-label="Suggested places" hidden></div>

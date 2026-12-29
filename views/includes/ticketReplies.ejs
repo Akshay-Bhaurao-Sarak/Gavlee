@@ -1,0 +1,7 @@
+<% for (const reply of report.replies) { %>
+  <div class="ticket-reply">
+    <strong>Store manager</strong>
+    <small><%= reply.sent.toLocaleString("en-IN", {timeZone:"Asia/Kolkata"}) %> IST</small>
+    <p><%= reply.text %></p>
+  </div>
+<% } %>

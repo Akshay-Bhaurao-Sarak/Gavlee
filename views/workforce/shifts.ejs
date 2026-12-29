@@ -1,0 +1,49 @@
+<form class="work-row" method="get"><input type="hidden" name="tab" value="<%= tab %>"><label>Work date · IST<input name="day" type="date" value="<%= day %>" required></label><button>Show date</button></form>
+<% const holiday=config.holidays.find(h=>h.date===day);
+const recorded=p=>ledger(p).days.find(d=>d.date===day)||{};
+const assigned=shift=>available.filter(p=>recorded(p).shift===shift&&recorded(p).leave!=="Approved"&&!["Absent","Leave"].includes(recorded(p).status)).length;
+if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
+<% if(!available.length){ %><p>No active employees on this date. <a href="/manage/staff?tab=1">Add staff</a></p><% } %>
+<% if(tab===1){ %>
+<section><h2>Shift coverage</h2>
+<p>Morning · 5–11 am · <%= assigned("Morning") %> assigned</p><p>Evening · 4–9 pm · <%= assigned("Evening") %> assigned</p>
+<% if(!holiday&&(!assigned("Morning")||!assigned("Evening"))){ %><strong>One or more shifts have no cover.</strong><% } %>
+</section><% } %>
+<% if(tab<2){ %><div class="work-grid">
+<% for(const p of available){ const row=recorded(p); %>
+<section><h2><%= p.name %></h2><p><%= p.role %> · <%= row.shift||"Unassigned" %> <%= row.route %> <%= row.leave?"· Leave "+row.leave:"" %></p>
+<% if(ledger(p).paid){ %><p>Paid month · <%= row.status||"No attendance" %></p><% }else{ %>
+<form class="work-fields" method="post">
+<input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="day" value="<%= day %>"><input type="hidden" name="tab" value="<%= tab %>">
+<% if(tab===1){ %>
+<label>Shift<select name="shift"><% for(const s of ["Morning","Evening","Weekly off"]){ %><option <%= s===row.shift?"selected":"" %>><%= s %></option><% } %></select></label>
+<% if(p.role==="Delivery rider"){ %><label>Delivery route<input name="route" value="<%= row.route %>"></label><% } %>
+<button name="action" value="roster">Assign shift</button>
+<% }else{ %>
+<label>Status<select name="status"><% for(const s of ["Present","Late","Half-day","Absent","Leave"]){ %><option <%= s===row.status?"selected":"" %>><%= s %></option><% } %></select></label>
+<label>Check-in<input type="time" name="start" value="<%= row.start %>"></label>
+<label>Check-out<input type="time" name="end" value="<%= row.end %>"></label>
+<label>Overtime minutes<input type="number" min="0" max="1440" name="extra" value="<%= row.extra||0 %>"></label>
+<% if(p.basis==="Per delivery"||p.role==="Delivery rider"){ %><label>Deliveries<input type="number" min="0" max="9999" name="deliveries" value="<%= row.deliveries||0 %>"></label><% } %>
+<button name="action" value="attendance"><%= row.status?"Update attendance":"Mark attendance" %></button><% } %>
+</form><% } %></section>
+<% } %></div>
+<% }else if(tab===2){ %>
+<div class="work-grid">
+<section><h2>Leave requests · <%= day.slice(0,7) %></h2>
+<% for(const p of people){for(const r of ledger(p).days.filter(d=>d.leave)){ %>
+<p><strong><%= p.name %> · <%= r.date %> · <%= r.leave %></strong><br><%= r.reason %></p>
+<% if(r.leave==="Pending"&&!ledger(p).paid){ %>
+<form class="work-row" method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="action" value="decision"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="day" value="<%= r.date %>"><button name="decision" value="Approved">Approve</button><button name="decision" value="Rejected">Reject</button></form><% }}} %>
+<% if(available.length){ %>
+<form method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="day" value="<%= day %>">
+<label>Employee<select name="employee"><% for(const p of available){ %><option value="<%= p.id %>"><%= p.name %></option><% } %></select></label><label>Reason<input name="reason" required maxlength="160"></label><button name="action" value="leave">Request leave for <%= day %></button></form><% } %></section>
+<section><h2>Store holidays</h2>
+<% for(const h of [...config.holidays].sort((a,b)=>a.date.localeCompare(b.date))){ %>
+<form class="work-row" method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="id" value="<%= h.id %>"><span><%= h.date %> · <%= h.label %></span><button name="action" value="cancel">Remove</button></form><% } %>
+<form method="post"><input type="hidden" name="tab" value="2"><label>Date<input type="date" name="day" value="<%= day %>" required></label><label>Holiday<input name="label" required></label><button name="action" value="holiday">Add holiday</button></form></section></div>
+<% }else{ %><section><h2>Overtime · <%= day.slice(0,7) %></h2>
+<% for(const p of people){const rows=ledger(p).days.filter(d=>d.extra); %>
+<details><summary><%= p.name %> · <%= rows.reduce((n,d)=>n+d.extra,0) %> minutes</summary>
+<% for(const d of rows){ %><p><%= d.date %> · <%= d.extra %> minutes</p><% } %></details><% } %>
+<p>Record extra minutes in the daily log. Payroll uses each employee’s hourly rate.</p></section><% } %>

@@ -1,0 +1,237 @@
+.team-portal {
+  background: #faf6eb;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+.team-portal .workdesk {
+  max-width: 660px;
+}
+.workdesk {
+  max-width: 1080px;
+  margin: clamp(1rem, 4vw, 3rem) auto;
+  padding: 0 4px 4rem;
+  color: #173d31;
+  font:
+    1rem/1.55 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.workdesk * {
+  box-sizing: border-box;
+}
+.workdesk h1 {
+  font:
+    bold clamp(2rem, 5vw, 3.6rem)/1.15 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 0.35rem 0 1rem;
+  color: #143c30;
+}
+.workdesk h2,
+.workdesk h3 {
+  font-weight: 750;
+  font-size: 1.24rem;
+  margin: 0 0 0.9rem;
+  color: #143c30;
+}
+.workdesk h3 {
+  margin-top: 1.5rem;
+  font-size: 1.05rem;
+}
+.workdesk nav,
+.workdesk .work-row {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 1rem 0;
+}
+.workdesk nav a {
+  font-weight: 650;
+  font-size: 0.94rem;
+  text-decoration: none;
+  padding: 0.65rem 1rem;
+  border: 1px solid #d6c9a7;
+  border-radius: 2rem;
+  background: #fffdf5;
+}
+.workdesk a {
+  color: #18583f;
+  text-underline-offset: 0.2rem;
+}
+.workdesk nav a[aria-current],
+.workdesk button {
+  background: #164534;
+  color: white;
+}
+.workdesk nav a:hover,
+.workdesk button:hover {
+  background: #286047;
+  color: #fff;
+}
+.workdesk section {
+  min-width: 0;
+  background: #fffdf8;
+  border: 1px solid #dfd5bb;
+  border-radius: 18px;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  margin: 1rem 0;
+  box-shadow: 0 6px 20px #2c3d220a;
+}
+.workdesk .work-grid,
+.workdesk .work-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+  margin: 1rem 0;
+}
+.workdesk .work-grid section {
+  margin: 0;
+}
+.workdesk .work-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: end;
+}
+.workdesk label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+  min-width: 0;
+  margin: 0.6rem 0;
+}
+.workdesk input,
+.workdesk textarea,
+.workdesk select {
+  padding: 0.7rem;
+  border: 1px solid #b7bea9;
+  border-radius: 9px;
+  background: white;
+  color: #213927;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+}
+.workdesk button {
+  width: fit-content;
+  padding: 0.72rem 1.1rem;
+  cursor: pointer;
+  border: 0;
+  border-radius: 10px;
+  font: 600 0.93rem/1.4 system-ui;
+  margin: 0.6rem 0;
+}
+.workdesk .work-row {
+  align-items: end;
+}
+.workdesk .work-check {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.45rem 0;
+}
+.workdesk [type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #164534;
+}
+.workdesk .work-photo {
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 1rem;
+}
+.workdesk .work-person,
+.workdesk dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid #ded9c9;
+  text-decoration: none;
+}
+.workdesk dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.workdesk [role="status"] {
+  border-left: 4px solid #bc9542;
+  background: #fcf1d5;
+  padding: 0.7rem 1rem;
+  color: #51401f;
+  font-size: 0.92rem;
+}
+.workdesk summary {
+  cursor: pointer;
+  padding: 0.55rem 0;
+}
+.workdesk .manager-record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 2rem;
+  max-width: 540px;
+  margin-inline: auto;
+}
+.manager-record > div {
+  text-align: center;
+}
+.manager-record dl {
+  margin: 0;
+}
+.manager-record dl div:first-child {
+  border: 0;
+}
+.manager-record h2 {
+  margin-bottom: 0.25rem;
+}
+.manager-initials {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: #174634;
+  color: #fce7ad;
+  width: 6rem;
+  height: 6rem;
+  font:
+    2rem Georgia,
+    serif;
+}
+.manager-status {
+  display: inline-block;
+  padding: 0.3rem 0.9rem;
+  background: #e4efdf;
+  border-radius: 2rem;
+}
+@media (max-width: 650px) {
+  .workdesk .manager-record {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+.manager-record form { justify-self: center; }
+.manager-record dd { max-width: 68%; text-align: right; }
+.staff-heading { display: flex; align-items: center; gap: 1rem; margin: .6rem 0 1.5rem; }
+.staff-heading h1 { margin: 0; }
+.workdesk .staff-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  text-decoration: none;
+  color: white;
+  background: #164534;
+  font-size: 1.45rem;
+}
+.workdesk .staff-back:hover { background: #286047; }
+.workdesk .staff-editor select {
+  appearance: none;
+  padding-right: 2.8rem;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M2 2l6 6 6-6' fill='none' stroke='%23226343' stroke-width='2'/%3E%3C/svg%3E") right 1rem center no-repeat;
+}
+.employee-sheet td:nth-child(5) { font-variant-numeric: tabular-nums; padding-right: 1.5rem; }

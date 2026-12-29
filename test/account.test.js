@@ -6,9 +6,9 @@ const { once } = require("node:events");
 const { randomUUID } = require("node:crypto");
 const Account = require("../models/account");
 const Listing = require("../models/listing");
-
 test("Guest, customer and staff account flows", async t => {
     let code, destination;
+    const reset = Promise.withResolvers();
     Object.assign(process.env, {
         SMTP_HOST: "smtp.example.test", SMTP_PORT: "587", SMTP_USER: "test",
         SMTP_PASS: "test", SMTP_FROM: "store@example.test",
@@ -17,6 +17,7 @@ test("Guest, customer and staff account flows", async t => {
         async sendMail(message) {
             assert.equal(options.requireTLS, true);
             if (message.to.address.startsWith("failed")) throw new Error("Unavailable");
+            if (message.subject.startsWith("Reset")) return reset.resolve(message.text.match(/[a-f0-9]{32}/)[0]);
             code = message.text.match(/\b[0-9]{6}\b/)[0];
         },
     }));
@@ -43,8 +44,8 @@ test("Guest, customer and staff account flows", async t => {
     async function visit(path, body, status = 200) {
         const response = await fetch("http://127.0.0.1:" + server.address().port + path, {
             method: body ? "POST" : "GET",
-            headers: { cookie, "Content-Type": "application/json" },
-            body: body ? JSON.stringify(body) : undefined,
+            headers: body instanceof FormData ? { cookie } : { cookie, "Content-Type": "application/json" },
+            body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
             redirect: "manual",
         });
         destination = response.headers.get("location");
@@ -72,8 +73,13 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/signup', {email, password, name: 'Test', ...home, role: 'admin'}, 303);
     assert.equal(destination, "/account/verify");
     assert.equal(await Account.countDocuments(), 0);
-    assert.match(await visit("/account/verify"), /one-time-code/);
+    const verification = await visit("/account/verify");
+    assert.match(verification, /one-time-code/);
+    assert.match(verification, /value="resend" data-wait="[1-9]\d*"/);
     await visit("/account/verify", { code: "000000" }, 400);
+    await visit("/account/verify", { action: "resend" }, 400);
+    await require("../models/emailChallenge").updateOne({ _id: email }, { sent: new Date(Date.now() - 61000) });
+    await visit("/account/verify", { action: "resend" }, 303);
     const pendingCookie = cookie;
     await visit("/account/verify", { code }, 303);
     assert.equal(destination, "/account/orders");
@@ -84,14 +90,37 @@ test("Guest, customer and staff account flows", async t => {
     await visit("/listings/new", null, 403);
     const savedCart = await visit('/cart');
     assert.match(savedCart, /Test street, Pune/);
-    assert.match(savedCart, /value="home" checked[\s\S]*Use another address/);
+    assert.match(savedCart, /Delivery address[^]*Change address[^]*One-time delivery[^]*Fulfillment options[^]*Payment method[^]*Items total[^]*Inclusive of 18% GST/);
+    assert.doesNotMatch(savedCart, /cart-item-fulfillment|Products total|gstPaise/);
     await visit('/account/staff', null, 403);
     await visit('/account/staff/alerts', null, 403);
     assert.doesNotMatch(await visit('/home'), /Store Dashboard/);
     assert.match(await visit('/inventor'), /Milk Subscriptions/);
-    for (const page of ['orders', 'milk', 'addresses', 'wallet', 'profile', 'support']) assert.match(await visit('/account/'+page), /Log Out/);
+    for (const page of ['orders', 'milk', 'wallet', 'profile', 'support']) assert.match(await visit('/account/'+page), /Log Out/);
     assert.match(await visit('/home'), /Pune, India/);
-    await visit('/account/addresses', {label: 'Office', ...home, gate: 'Gate 7'}, 303);
+    await visit('/account/addresses', null, 302);
+    assert.equal(destination, '/account/profile#profile-addresses');
+    assert.ok((await visit('/account/milk')).includes('href="/account/profile#profile-addresses"'));
+    await visit('/account/profile', {accountSection: 'address', label: 'Office', ...home, gate: 'Gate 7'}, 303);
+    assert.equal(destination, '/account/profile?saved=1');
+    const profilePage = await visit('/account/profile');
+    assert.match(profilePage, /id="profile-addresses"[\s\S]*Office/);
+    assert.match(profilePage, /GAVLEE MEMBER PROFILE/);
+    assert.doesNotMatch(profilePage, /href="\/account\/addresses"/);
+    let savedAddresses = await Account.findOne({email});
+    const profileOffice = savedAddresses.addresses.find(place => place.label === 'Office');
+    assert.ok(profileOffice);
+    await visit('/account/profile', {
+        accountSection: 'address', id: profileOffice.id, label: 'Profile work', ...home, gate: 'Desk 4',
+    }, 303);
+    savedAddresses = await Account.findOne({email});
+    assert.equal(savedAddresses.addresses.find(place => place.id === profileOffice.id).gate, 'Desk 4');
+    await visit('/account/profile', {accountSection: 'address', id: profileOffice.id, action: 'default'}, 303);
+    assert.equal((await Account.findOne({email})).addresses[0].id, profileOffice.id);
+    await visit('/account/profile', {accountSection: 'address', id: profileOffice.id, action: 'delete'}, 303);
+    assert.equal((await Account.findOne({email})).addresses.some(place => place.label === 'Profile work'), false);
+    await visit('/account/profile', {accountSection: 'preferences', sms: 'on'}, 303);
+    assert.equal((await Account.findOne({email})).sms, true);
     await visit('/account/location', {action: 'home', ...home, address: 'Home address'}, 200);
     await visit('/account/location', {action: 'drop', address: 'Office 3', location: '@19.1,72.8'});
     const cart = await visit('/cart');
@@ -104,7 +133,33 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/location', {action: 'home', ...home, location: 'London'}, 422);
     await visit('/account/milk', {litres: 1, start: '2027-01-01', frequency: 'Daily', paused: 'on'}, 303);
     await visit('/account/wallet', {kind: 'Card', last: '1234'}, 303);
-    await visit('/account/support', {issue: 'Spoiled milk', details: 'Test report'}, 303);
+    const inventor = await visit('/inventor');
+    assert.equal(inventor.match(/href="\/account\/support"/g)?.length, 1);
+    const menu = inventor.match(/<details id="accountMenu"[^]*?<\/details>/)[0];
+    assert.match(menu, /href="\/account\/support"[^]*?Raise a Ticket/);
+    const general = new FormData();
+    general.set('issue', 'General enquiry');
+    general.set('details', 'Can I change my pickup time?');
+    await visit('/account/support', general, 303);
+    assert.ok((await visit('/account/support')).includes('Can I change my pickup time?'));
+    const photoForm = new FormData();
+    photoForm.append('issue', 'Spoiled milk');
+    photoForm.append('details', 'Test report');
+    photoForm.append('photo', new Blob([Buffer.from('invalid')], {type:'image/png'}), 'test.png');
+    await visit('/account/support', photoForm, 400);
+    photoForm.set('photo', new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')], {type:'image/png'}), 'test.png');
+    await visit('/account/support', photoForm, 303);
+    await visit('/account/profile/photo', photoForm, 303);
+    const owner = await Account.findOne({email});
+    const avatarPath = '/account/profile/' + owner.id + '/photo';
+    await visit(avatarPath);
+    assert.ok((await visit('/account/profile')).includes(avatarPath));
+    await visit('/account/profile/photo/delete', {}, 303);
+    await visit(avatarPath, null, 404);
+    assert.match(await visit('/account/profile'), /Upload photo/);
+    await visit('/account/profile/photo', photoForm, 303);
+    const evidencePath = '/account/support/' + owner.reports.at(-1).id + '/evidence';
+    await visit(evidencePath);
     assert.match(await visit('/account/wallet'), /1234/);
     assert.match(await visit('/account/milk'), /Vacation mode/);
     await visit('/account/profile', {name: 'Customer', current: password, password: password+'new'}, 303);
@@ -120,7 +175,7 @@ test("Guest, customer and staff account flows", async t => {
     const order = await require("../models/order").findOne({ reference: single.reference });
     assert.match(order.address, /Sample office, Pune/);
     const nextCart = await visit('/cart');
-    assert.match(nextCart, /value="home" checked[\s\S]*Home address, Pune/);
+    assert.match(nextCart, /name="destination" value="drop"[^]*class="confirmed-address">[^]*Office 3, Mumbai/);
     assert.match(nextCart, /Office 3, Mumbai/);
     assert.doesNotMatch(nextCart, /Sample office/);
     const {reference} = JSON.parse(await visit('/orders', {items: body.items, destination: 'drop', paymentMethod: 'cod'}, 201));
@@ -137,6 +192,8 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/signup', {name: 'Other', email: 'other'+email, password, ...home}, 303);
     await visit("/account/verify", { code }, 303);
     await visit('/account/reorder', {reference}, 404);
+    await visit(evidencePath, null, 403);
+    await visit(avatarPath, null, 403);
     await Account.updateOne({email}, {role: 'staff'});
     await visit('/account/login', {email, password}, 400);
     await visit('/account/login', {email, password: password+'new', address: 'Ignored', location: 'London'}, 303);
@@ -144,27 +201,64 @@ test("Guest, customer and staff account flows", async t => {
     assert.equal(destination, "/home");
     await visit('/cart', null, 302);
     assert.equal(destination, '/home');
-    assert.doesNotMatch(await visit('/account/addresses'), /Ignored/);
-    assert.match(await visit('/listings/' + item.id + '/edit'), /Update stock/);
+    await visit('/account/profile', null, 302);
+    assert.equal(destination, '/manage/profile');
+    assert.doesNotMatch(await visit('/manage/profile'), /Ignored/);
+    const editProduct = await visit('/listings/' + item.id + '/edit');
+    assert.match(editProduct, /Update stock/);
+    assert.match(editProduct, /class="my-4 stock-batch-section"/);
+    assert.match(editProduct, /class="new-product-fields edit-product-fields"/);
     await visit(stockPath, { previous: 3, stock: 50 }, 409);
     await visit(stockPath, { previous: 0, stock: -1 }, 400);
     await visit(stockPath, { previous: 0, stock: 5 }, 303);
     assert.equal((await Listing.findById(item.id)).stock, 5);
+    const managerHome = await visit('/home');
+    const managerNav = managerHome.match(/<div class="navbar-nav">([^]*?)<\/div>/)[1];
+    assert.deepEqual([...managerNav.matchAll(/href="([^"]+)"/g)].map(match => match[1]),
+        ["/home", "/listings", "/listings/new",
+         "/account/staff?view=milk", "/account/staff?view=inventory", "/account/staff?view=payments", "/account/staff?view=support", "/inventor"]);
+    const article = html => html.match(/<article class="inventor-card">[^]*?<\/article>/)[0];
+    assert.equal(article(await visit('/inventor')), article(inventor));
+    assert.ok((await visit('/account/staff?view=support')).includes('Can I change my pickup time?'));
     assert.match(await visit('/account/staff'), /Test report/);
-    await visit('/account/staff', {reference, status: 'completed'}, 303);
-    assert.match(await visit('/account/orders'), /completed/);
+    assert.doesNotMatch(managerNav, /All Products|Orders Queue/);
+    assert.match(await visit('/account/staff?view=support'), /ticket-photo/);
+    assert.ok((await visit('/account/staff?view=support')).includes(avatarPath));
+    await visit(avatarPath);
+    await visit(evidencePath);
+    const log = await visit('/account/staff?view=milk');
+    assert.match(log, /Holidays/);
+    assert.doesNotMatch(log, /Morning milk ·/);
+    assert.match(await visit('/account/staff?view=milk&detail=' + owner.id), /Morning milk ·/);
+    assert.match(await visit('/account/staff?view=inventory'), /Orders Queue/);
+    await visit('/account/staff?view=orders', null, 302);
+    for (const section of ['inventory', 'milk', 'payments', 'support']) {
+        await visit('/account/staff?view=' + section);
+    }
+    await visit('/account/staff', {reference, status: 'completed'}, 409);
+    for (const status of ['preparing', 'packed', 'out for delivery', 'completed']) {
+        await visit('/account/staff', {reference, status, rider: 'Test Rider'}, 303);
+    }
+    assert.match(await visit('/account/orders'), /delivered/);
     assert.doesNotMatch(await visit('/home'), /Track Delivery/);
 
     await t.test("staff restock and live alerts, cached pages and database-free suggestions", async () => {
         await visit('/listings', { listing: { title: "Paneer", price: "50", stock: "2", storePickup: true } }, 302);
         const catalogPage = await visit('/listings');
         assert.match(catalogPage, /id="heroCarousel"[\s\S]*?<\/section>\s*<div class="product-search"[\s\S]*?id="productQuery"[\s\S]*?<h3 class="listings-heading">All Products/);
+        assert.doesNotMatch(catalogPage, /<strong>Products<\/strong>|class="btn btn-success" href="\/listings\/new">\+ Add product<\/a>/);
+        assert.match(catalogPage, /class="nav-link" href="\/listings\/new">Add Products<\/a>/);
         assert.doesNotMatch(await visit('/home'), /product-search|search-trigger|productQuery/);
         const query = '/api/products/suggest?q=PAN';
         const [product] = JSON.parse(await visit(query));
         const path = '/listings/' + product.id;
         const currentStock = async () => JSON.parse(await visit('/api/products/stock'))[product.id];
         assert.equal(await currentStock(), 2);
+        const detailApi = JSON.parse(await visit("/api/products/" + product.id));
+        assert.equal(detailApi.available, 2);
+        assert.deepEqual(JSON.parse(await visit("/api/products/stock?ids=" + product.id)), {[product.id]:2});
+        await visit("/api/products/stock?ids=bad", null, 400);
+        await visit("/listings?after=bad", null, 400);
         assert.match(catalogPage, /Limited stock available/);
         for (const [, script] of catalogPage.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(script);
         const db = t.mock.method(mongoose.Query.prototype, 'exec', function () { throw new Error("Unexpected query"); });
@@ -193,6 +287,10 @@ test("Guest, customer and staff account flows", async t => {
         const batch = { action: "label", code: "PN-22", expiry, units: 2 };
         await visit(path + '/batches', batch, 303);
         await visit(path + '/batches', batch, 409);
+        assert.match(await visit('/account/staff?view=inventory'), /edit#batches/);
+        const lot = (await Listing.findById(product.id)).batches.find(b => b.code === "PN-22");
+        await visit(path + '/batches', { action: "discount", batch: lot.id, discountPercent: 20 }, 303);
+        assert.equal((await Listing.findById(product.id)).batches.id(lot.id).discountPercent, 20);
         assert.match(await visit('/account/staff/alerts'), /PN-22/);
         await visit('/orders', { items: [{ id: product.id, quantity: 2, fulfillment: "pickup" }], paymentMethod: "pay-at-store" }, 201);
         assert.match(await visit(path), /Out of stock/);
@@ -207,8 +305,75 @@ test("Guest, customer and staff account flows", async t => {
         assert.equal(catalog.alerts(later).low.find(p => p.id === product.id).key, 0);
         assert.equal(catalog.alerts(later).low.find(p => p.id === product.id).key, 0);
         assert.equal(await currentStock(), 0);
+        await visit(path + "/visibility", {action:"hide"}, 303);
+        await visit("/api/products/" + product.id, null, 404);
+        assert.deepEqual(JSON.parse(await visit(query)), []);
+        await visit(path + "/visibility", {action:"show"}, 303);
+        await visit("/api/products/" + product.id);
         await visit(path + '?_method=DELETE', {}, 302);
         assert.deepEqual(JSON.parse(await visit(query)), []);
         await visit(path, null, 404);
+    });
+
+    await t.test("staff actions use one remedy per order and one provider request", async t => {
+        const Order = require("../models/order");
+        const original = await Order.findOne({ reference }).lean();
+        const path = "/account/staff?view=payments";
+        assert.doesNotMatch(await visit("/manage/profile"), /Active session/);
+        assert.match(await visit(path), /Pay at store/);
+        assert.doesNotMatch(await visit(path), /Orders placed today/);
+        const details = path + "&detail=" + original._id;
+        const history = await visit(details);
+        assert.match(history, /Orders placed today/);
+        assert.ok(!history.includes(guest.reference));
+        await visit(details, {action: "credit", reference: guest.reference, amount: "1"}, 403);
+        assert.doesNotMatch(await visit(path), /Active orders/);
+        const copy = { ...original, _id: undefined, checkoutKey: undefined };
+        if (require("../app").locals.transactions) {
+            const before = (await Account.findById(original.account)).balancePaise;
+            await visit(path, { action: "credit", reference, amount: "1.50" }, 303);
+            await visit(path, { action: "credit", reference, amount: "1.50" }, 409);
+            assert.equal((await Account.findById(original.account)).balancePaise, before + 150);
+            const replacement = await Order.create({ ...copy, reference: "test-replacement" });
+            const customer = await Account.findById(original.account);
+            customer.reports.push({ reference: replacement.reference, issue: "Wrong item", resolved: false });
+            await customer.save();
+            const request = { action: "replace", reference: replacement.reference, report: customer.reports.at(-1).id };
+            await visit(path, request, 303);
+            await visit(path, request, 409);
+            assert.equal(await Order.countDocuments({reference: "R-test-replacement", total: 0}), 1);
+        }
+        await Order.create({ ...copy, reference: "late", paymentMethod: "online", status: "payment-review", razorpayPaymentId: "pay_test" });
+        process.env.RAZORPAY_KEY_ID = "test";
+        process.env.RAZORPAY_KEY_SECRET = "fake";
+        const local = global.fetch;
+        let calls = 0;
+        t.mock.method(global, "fetch", (url, opts) => {
+            if (!String(url).startsWith("https://api.razorpay.com/")) return local(url, opts);
+            calls++;
+            return Response.json({ id: "rfnd_fake", payment_id: "pay_test", status: "processed", amount: JSON.parse(opts.body).amount });
+        });
+        const refund = { action: "refund", reference: "late" };
+        await visit(path, refund, 403);
+        await visit(path, { ...refund, confirm: "yes" }, 303);
+        await visit(path, { ...refund, confirm: "yes" }, 409);
+        assert.equal(calls, 1);
+        assert.match(await visit(path), /rfnd_fake/);
+    });
+
+    await t.test("password recovery consumes the code once and revokes the active session", { timeout: 5000 }, async () => {
+        await visit("/account/forgot", {email: "missing@example.test"}, 303);
+        assert.equal(destination, "/account/reset");
+        await visit("/account/forgot", {email}, 303);
+        assert.equal(destination, "/account/reset");
+        const token = await reset.promise;
+        const stored = await Account.findOne({email}).select("+resetDigest");
+        assert.ok(stored.resetDigest && stored.resetDigest !== token);
+        assert.match(await visit("/account/reset"), /Reset code/);
+        const body = { code: token, password: "new-recovery-password" };
+        await visit("/account/reset", body, 303);
+        assert.equal(destination, "/account/login");
+        await visit("/account/profile", null, 302);
+        await visit("/account/reset", body, 400);
     });
 });

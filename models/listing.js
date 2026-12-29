@@ -18,14 +18,17 @@ const listingSchema = new Schema({
         name: { type: String, trim: true },
         price: { type: Number, min: 0 },
     }],
+    hidden: Boolean,
     hasFlavours: Boolean,
     // A product stays delivery-only until the vendor enables pickup.
     storePickup: { type: Boolean, default: false },
     image: String,
     price: String,
     stock: { type: Number, default: 0, min: 0, validate: value => Number.isSafeInteger(value * 2) },
+    discarded: { type: Number, default: 0 },
     batches: [{
         code: { type: String, required: true },
+        discountPercent: { type: Number, min: 0, max: 50, default: 0 },
         units: { type: Number, min: 0, required: true },
         expiresAt: { type: Date, required: true },
     }],

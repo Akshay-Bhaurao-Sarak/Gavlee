@@ -16,4 +16,10 @@ function databaseUri() {
     return "mongodb://127.0.0.1:27017/gavlee";
 }
 
-module.exports = { databaseUri, databaseName: "gavlee" };
+function databaseUriSource() {
+    if (process.env.MONGODB_URI?.trim()) return "MONGODB_URI";
+    if (process.env.MONGODB_PASSWORD) return "MONGODB_PASSWORD";
+    return process.env.NODE_ENV === "production" ? "unset" : "local default";
+}
+
+module.exports = { databaseUri, databaseUriSource, databaseName: "gavlee" };

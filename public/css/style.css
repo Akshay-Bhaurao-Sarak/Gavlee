@@ -10,6 +10,7 @@ body {
 }
 /* Main navbar */
 .custom-navbar {
+    --bs-navbar-padding-y: 1rem;
     background-color: #000000;
 
     /* Pure white navbar text */
@@ -28,6 +29,16 @@ body {
     --bs-navbar-toggler-icon-bg: url(
         "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' d='M4 7h22M4 15h22M4 23h22'/%3E%3C/svg%3E"
     );
+}
+
+@media (min-width: 1200px) {
+    .custom-navbar .nav-link { font-size: 1.125rem; }
+    .custom-navbar .navbar-brand img { height: 3.25rem; }
+    .custom-navbar .account-menu summary img { width: 2.75rem; height: 2.75rem; }
+    .custom-navbar .demo-roles span { font-size: .9375rem; padding: .625rem .9375rem; }
+    .custom-navbar .navbar-cart-btn { width: 3rem; height: 3rem; font-size: 1.5rem; }
+    .custom-navbar .nav-location small { font-size: .8125rem; }
+    .custom-navbar .nav-location strong { font-size: 1rem; }
 }
 
 /* Navigation link hover */
@@ -790,6 +801,7 @@ font-weight:400 !important;
     grid-column: 2;
 }
 .listing-card-actions > .cart-add-button {
+    grid-column: 2;
     border-color: #198754;
     background: #198754;
     color: #fff;
@@ -879,6 +891,7 @@ font-weight:400 !important;
 }
 
 .new-product-card {
+    min-width: 0;
     overflow: hidden;
     border: 1px solid #e2dccd;
     border-radius: 1.15rem;
@@ -928,6 +941,7 @@ font-weight:400 !important;
 }
 
 .new-product-form {
+    min-width: 0;
     padding: 1.75rem;
 }
 
@@ -935,6 +949,38 @@ font-weight:400 !important;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.2rem 1.35rem;
+}
+
+.edit-product-fields {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.edit-product-image-field {
+    order: -1;
+}
+
+.stock-batch-section {
+    min-width: 0;
+    padding: 0 1.75rem 1.75rem;
+}
+
+.stock-batch-section > form:not(.row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.stock-batch-section .row {
+    margin-inline: 0;
+}
+
+.stock-batch-section .row > * {
+    min-width: 0;
 }
 
 .new-product-field-wide {
@@ -1076,6 +1122,8 @@ font-weight:400 !important;
 
 .edit-product-preview {
     display: block;
+    width: min(100%, 16rem);
+    height: 14rem;
     max-width: 100%;
     margin: 0.85rem auto 0;
     object-fit: contain;
@@ -1129,6 +1177,10 @@ font-weight:400 !important;
     .new-product-card-heading,
     .new-product-form {
         padding: 1.2rem;
+    }
+
+    .stock-batch-section {
+        padding: 0 1.2rem 1.2rem;
     }
 
     .new-product-fields {
@@ -1382,16 +1434,6 @@ font-weight:400 !important;
     background: #e4ce98cb;
 }
 .inventor-role { font-weight: 700; color: #f4da9d; }
-.inventor-recruiters li {
-    display: inline-block;
-    border-radius: 2rem;
-    background: #e2ecdc;
-    color: #205d3c;
-    padding: .4rem 1rem;
-    font-size: .85rem;
-    font-weight: 700;
-}
-.inventor-recruiters i { margin-right: .3rem; }
 .inventor-profile {
     position: relative;
     display: grid;
@@ -1404,18 +1446,23 @@ font-weight:400 !important;
     color: var(--home-cream);
     box-shadow: 0 8px 20px #0002;
 }
-.inventor-portrait {
+span.inventor-portrait {
     display: grid;
     place-items: center;
+    background: #fffaed;
+    color: var(--home-ink);
+    font: italic clamp(3rem, 8vw, 6rem) Georgia, serif;
+}
+.inventor-portrait {
+    user-select: none;
+    -webkit-touch-callout: none;
+    width: 100%;
+    object-fit: cover;
     aspect-ratio: 1;
-    overflow: hidden;
     border-radius: 50%;
     border: 6px solid var(--home-ink);
     outline: 7px solid var(--home-gold);
     box-shadow: 0 10px 24px #0009;
-    background: linear-gradient(140deg,#fffaed,#eeddb9);
-    color: var(--home-ink);
-    font: italic clamp(3rem, 8vw, 6rem) Georgia, serif;
 }
 .inventor-brand { display: flex; align-items: center; gap: .8rem; font-size: .9rem; }
 .inventor-brand img { border-radius: 50%; border: var(--line); }
@@ -1434,18 +1481,15 @@ font-weight:400 !important;
     background: var(--home-cream);
     box-shadow: 0 8px 16px #4735140e;
 }
-.inventor-details h3 { font-size: 1rem; font-weight: 800; margin-bottom: .3rem; }
 .inventor-details p { font-size: .95rem; color: #534e40; }
 .inventor-details p:last-child { margin-bottom: 0; }
-.inventor-recruiters { grid-column: 1 / -1; text-align: center; }
-.inventor-recruiters ul, .inventor-links {
+.inventor-links {
     display: flex;
     justify-content: center;
     flex-wrap: wrap;
     gap: .7rem;
     padding: 0;
 }
-.inventor-recruiters p { font-style: italic; }
 .inventor-bottom {
     position: relative;
     background: #efe6d1;
@@ -1859,3 +1903,33 @@ font-weight:400 !important;
     font-size: .95rem;
 }
 #productMatches a:is(:hover, [aria-selected=true]) { background: #efe6d1; }
+
+/* Customer cart */
+.gavlee-cart [hidden] { display: none !important; }
+.gavlee-cart .checkout-choice:has(input:disabled) { cursor: not-allowed; background: #f7f5ef; }
+.gavlee-cart .product-fulfillment-options { display: grid; grid-template-rows: auto; }
+.gavlee-cart .place-actions button {
+    padding: .65rem .9rem;
+    border: 0;
+    border-radius: .5rem;
+    background: #efe6d1;
+    color: #33472f;
+    font-size: .85rem;
+    font-weight: 700;
+}
+.gavlee-cart .place-actions button:first-child { background: #40583b; color: #fff; }
+.gavlee-cart .place-actions button:hover { filter: brightness(.93); }
+.gavlee-cart .cart-summary { padding-top: 0; }
+.gavlee-cart .cart-pay-button:disabled { opacity: .6; cursor: not-allowed; }
+.gavlee-cart #savedAddress .confirmed-address { padding: 0; overflow: hidden; }
+.gavlee-cart .address-line {
+    display: grid; grid-template-columns: auto 1fr; align-items: center;
+    gap: .9rem; font-weight: 700; padding: .5rem .65rem; overflow-wrap: anywhere;
+}
+.gavlee-cart .address-line strong {
+    border: 1px solid #d6dfd4; background: white; border-radius: .45rem; padding: .4rem .75rem;
+}
+.gavlee-cart #savedAddress :is(iframe, #deliveryMap) {
+    display: block; width: 100%; height: clamp(14rem, 31vw, 22rem); border: 0;
+}
+.gavlee-cart #savedAddress .place-actions { justify-content: center; }

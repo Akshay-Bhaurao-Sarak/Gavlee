@@ -1,0 +1,4 @@
+<% layout("/layouts/boilerplate") %>
+<main class="workdesk"><section><h1>Staff login ready</h1><p>Share these details privately with <%= person.name %>. This PIN is shown only once.</p>
+<p>Login <code><%= person.login %></code></p><p>PIN <code><%= pin %></code></p>
+<a href="/team">Staff portal</a> · <a href="/manage/staff?id=<%= person.id %>">Return to employee</a></section></main>

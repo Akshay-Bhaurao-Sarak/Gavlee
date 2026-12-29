@@ -1,0 +1,29 @@
+<div class="d-flex align-items-center justify-content-between">
+  <h2>Inventory by product</h2><a href="#queue">Orders Queue (<%= orders.length %>) ↓</a>
+</div>
+<p>Available stock already excludes reserved units. Select an order to see picking and dispatch details.</p>
+<div class="store-sheet" tabindex="0" role="region" aria-label="Inventory and queued orders">
+  <table>
+    <thead><tr><th>Product</th><th>Available</th><th>Undated</th><th>Next expiry · IST</th><th>Queued orders · units</th></tr></thead>
+    <tbody>
+      <% for (const item of stockRows.slice(0,40)) {
+           const remaining = availableStock(item);
+           const lots = item.batches.filter(b=>b.units>0).sort((a,b)=>a.expiresAt-b.expiresAt);
+           const queued = ops.queue.get(String(item._id)); %>
+        <tr>
+          <th scope="row"><a href="/listings/<%= item._id %>/edit#batches" title="Manage batches"><%= item.title %></a><%= item.hidden ? " · Hidden" : "" %></th>
+          <td><span class="sheet-tag <%= remaining <= 5 ? 'sheet-low' : '' %>"><%= remaining %><%= remaining === 0 ? " · Out" : remaining <= 5 ? " · Low" : "" %></span></td>
+          <td><%= item.stock - lots.reduce((sum,lot)=>sum+lot.units,0) %></td>
+          <td><%= lots.length ? lots[0].code + " · " + lots[0].expiresAt.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}) : "—" %></td>
+          <td><% if (!queued) { %>—<% } else { %>
+            <details><summary><%= queued.size %> orders · <%= [...queued.values()].reduce((n,q)=>n+q,0) %> units</summary>
+            <% for (const [order,units] of queued) { %>
+              <a class="d-block" href="#order-<%= order.id %>"><%= order.reference %> · <%= order.customer.name %> × <%= units %></a>
+            <% } %></details>
+          <% } %></td>
+        </tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<% if (stockRows.length > 40) { %><a href="/account/staff?view=inventory&amp;after=<%= stockRows[39]._id %>">Next 40 products →</a><% } %>

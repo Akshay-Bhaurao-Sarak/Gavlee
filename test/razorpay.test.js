@@ -47,12 +47,20 @@ test("Signed capture receipts and checkout confirmation", async t => {
     const original = global.fetch;
     t.mock.method(global, "fetch", (url, options) => {
         if (url.startsWith(base + "/")) return original(url, options);
+        if (url === "https://api.razorpay.com/v1/orders/order_8") {
+            return Response.json({id:"order_8", amount:12550, currency:"INR", receipt:"REF8", notes:{gavlee_reference:"REF8"}});
+        }
+        if (url === "https://api.razorpay.com/v1/orders/order_5/payments") {
+            assert.ok(options.headers.Authorization.startsWith("Basic "));
+            return Response.json({ count: 1, items: [payment(5)] });
+        }
         if (url === "https://api.razorpay.com/v1/orders") {
             providerCalls++;
             const request = JSON.parse(options.body);
             assert.equal(request.amount, 11800);
             assert.equal(request.currency, "INR");
             if (providerCalls === 3) return Response.json({ error: "Rejected" }, { status: 400 });
+            if (providerCalls === 4) return Response.json({ ...request, id: "order_wrong", amount: 1 });
             if (providerCalls > 1) throw new Error("Simulated lost provider response");
             return Response.json({ ...request, id: "order_checkout" });
         }
@@ -153,6 +161,19 @@ test("Signed capture receipts and checkout confirmation", async t => {
         assert.equal(await Order.countDocuments({ "items.listing": product.id }), 0);
     });
 
+    await t.test("mismatched provider setup stays pending without exposing a payable ID", async () => {
+        const product = await Listing.create({title:"Milk",price:"100",stock:1,storePickup:true});
+        const body = {...cart,items:[{...cart.items[0],id:product.id}]};
+        const token = crypto.randomUUID();
+        assert.equal((await checkout(body, token)).status, 502);
+        assert.equal((await checkout(body, token)).status, 409);
+        const stored = await Order.findOne({"items.listing":product._id});
+        assert.equal(stored.status,"pending");
+        assert.equal(stored.razorpayOrderId,undefined);
+        assert.equal(await stock(product),0);
+        assert.equal(providerCalls,4);
+    });
+
     await t.test("20 independent buyers compete for one unit", async () => {
         const milk = await Listing.create({ title: "Last milk", price: "40", stock: 1, storePickup: true });
         const body = { ...offline, items: [{ ...cart.items[0], id: milk.id }] };
@@ -195,5 +216,93 @@ test("Signed capture receipts and checkout confirmation", async t => {
         assert.deepEqual(order.allocations.map(a => [a.code, a.units]), [["first",1],["later",2]]);
         assert.deepEqual((await Listing.findById(product.id)).batches.map(b => b.units), [1,2,0]);
         assert.equal((await buy(2)).status, 409);
+    });
+
+    await t.test("missed payment callback is recovered once across concurrent scans", async () => {
+        const { reconcile } = require("../jobs/payments");
+        await Order.create({
+            reference: "REF5", razorpayOrderId: "order_5", status: "pending",
+            customer: { name: "Test" }, paymentMethod: "online", fulfillment: "pickup",
+            subtotal: 125.5, total: 125.5, shipping: 0, gst: 0,
+        });
+        const now = Date.now() + 180000;
+        let cleared = 0;
+        const finish = () => { cleared++; };
+        const mismatch = async () => [payment(4), { ...payment(5), amount: 1 }, { ...payment(5), status: "authorized" }];
+        await reconcile(finish, mismatch, now);
+        assert.equal((await read(5)).status, "pending");
+        const scan = () => reconcile(finish, undefined, now + 360000);
+        await Promise.all([scan(), scan()]);
+        assert.equal(cleared, 1);
+        assert.equal((await read(5)).status, "placed");
+        assert.equal(await send(payload(payment(5)), "evt_5"), 200);
+        assert.equal((await read(5)).razorpayPaymentId, "pay_5");
+    });
+
+    await t.test("GST rounds once on the combined products subtotal", async () => {
+        const products = await Listing.create(["Milk", "Butter"].map(title => ({
+            title, price: "50.03", stock: 1, storePickup: true,
+        })));
+        const items = products.map(product => ({ id: product.id, quantity: 1, fulfillment: "pickup" }));
+        const response = await checkout({ ...offline, items }, crypto.randomUUID());
+        const result = await response.json();
+        // Each line separately rounds to ₹9.01. The combined tax is ₹18.01.
+        assert.equal(result.total, 118.07);
+        const order = await Order.findOne({ reference: result.reference });
+        assert.equal(order.gst, 18.01);
+        assert.equal(order.shipping, 0);
+    });
+
+    await t.test("batch discounts apply only to eligible units and replay the same total", async () => {
+        const product = await Listing.create({ title: "Butter", price: "100", stock: 3, storePickup: true,
+            batches: [{code:"soon",units:1,expiresAt:new Date(Date.now()+3600000),discountPercent:20},
+                {code:"later",units:2,expiresAt:new Date(Date.now()+86400000*3),discountPercent:40}] });
+        const body = { ...offline, items: [{ ...cart.items[0], id: product.id, quantity: 3 }] };
+        const token = crypto.randomUUID();
+        const first = await (await checkout(body,token)).json();
+        assert.equal(first.total,330.40);
+        assert.equal(first.discountPaise,2000);
+        assert.deepEqual(await (await checkout(body,token)).json(),first);
+        assert.equal(await stock(product),0);
+    });
+
+    await t.test("signed capture reconnects a provider order lost during setup", async () => {
+        await Order.create({reference:"REF8", status:"pending", paymentMethod:"online", providerStarted:true,
+            customer:{name:"Test"}, fulfillment:"pickup", subtotal:125.5,total:125.5,gst:0,shipping:0});
+        assert.equal(await send(payload({...payment(8),amount:1}),"evt_8"),503);
+        assert.equal((await read(8)).razorpayOrderId,undefined);
+        assert.equal(await send(payload(payment(8)),"evt_8"),200);
+        assert.equal((await read(8)).status,"placed");
+        assert.equal((await read(8)).razorpayOrderId,"order_8");
+    });
+    const topology = await mongoose.connection.db.admin().command({hello:1});
+    if (topology.setName) await t.test("expiry restores exact lots once, with late captures held for review", async () => {
+        const { createCheckout } = require("../utils/inventory");
+        const { reconcile } = require("../jobs/payments");
+        const product = await Listing.create({title:"Milk lot",stock:1,batches:[{code:"A",units:1,expiresAt:new Date(Date.now()+86400000)}]});
+        const reserve = reference => createCheckout({
+            reference, customer:{name:"Test"}, paymentMethod:"online", fulfillment:"pickup",
+            subtotal:125.5, shipping:0, gst:0, total:125.5, status:"pending",
+            items:[{title:product.title,listing:product._id,quantity:1,unitPrice:125.5}],
+        },true);
+        const beforeSetup = await reserve("REF6");
+        const now = Date.now()+31*60000;
+        await reconcile(()=>{},async()=>[],now);
+        assert.equal((await Order.findById(beforeSetup._id)).status,"expired");
+        assert.equal(await stock(product),1);
+        const order = await reserve("REF7");
+        await Order.updateOne({_id:order._id},{providerStarted:true,razorpayOrderId:"order_7"});
+        await reconcile(()=>{},async()=>[{...payment(7),status:"authorized"}],now);
+        assert.equal(await stock(product),0);
+        const expire = () => reconcile(()=>{},async()=>[{...payment(7),status:"failed"}],now+6*60000);
+        await Promise.all([expire(),expire()]);
+        assert.equal((await read(7)).status,"expired");
+        assert.equal(await stock(product),1);
+        assert.equal((await Listing.findById(product.id)).batches[0].units,1);
+        assert.equal(await send(payload(payment(7)),"evt_7"),200);
+        assert.equal(await send(payload(payment(7)),"evt_7"),200);
+        assert.equal((await read(7)).status,"payment-review");
+        assert.equal(await verify(7),409);
+        assert.equal(await stock(product),1);
     });
 });

@@ -92,6 +92,10 @@ test("Morning subscription transactions", { skip: !process.env.MILK_TEST_PORT },
     for (const time of ["05:00", "05:15", "05:45", "06:45", "07:30"]) await at("04T" + time);
     assert.equal((await read(low)).milkRun.status, "failed");
     assert.equal((await read(low)).milkRun.attempts, 4);
+    const { retryFailed } = require("../jobs/milk");
+    assert.equal(await retryFailed(low.id, new Date("2027-01-04T07:55:00+05:30")), true);
+    assert.equal((await read(low)).milkRun.attempts, 5);
+    assert.equal(await retryFailed(low.id, new Date("2027-01-04T08:00:00+05:30")), false);
     const a = await create(11580, plan);
     const b = await create(11580, plan);
     await at("04T08:00");
@@ -150,4 +154,22 @@ test("Morning subscription transactions", { skip: !process.env.MILK_TEST_PORT },
     });
     const task = startScheduler();
     await task.destroy();
+
+    await t.test("catalog stream observes independent writes", {timeout: 12000}, async () => {
+        const catalog = require("../utils/catalog");
+        const stop = require("../jobs/catalogWatch").watchCatalog();
+        async function until(check) {
+            for (let i = 0; i < 100; i++) {
+                if (check()) return;
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            assert.fail("Catalog failed to observe update");
+        }
+        try {
+            const product = await Listing.create({ title: "StreamTest", stock: 3, price: "42" });
+            await until(() => catalog.search("StreamTest").length === 1);
+            await Listing.updateOne({ _id: product._id }, { $inc: { stock: -1, __v: 1 } });
+            await until(() => catalog.stockLevels()[product.id] === 2);
+        } finally { await stop(); }
+    });
 });

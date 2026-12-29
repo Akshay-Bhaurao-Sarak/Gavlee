@@ -1,0 +1,25 @@
+<section class="manager-record">
+  <div>
+    <% if (member.hasPhoto) { %>
+      <img class="work-photo" src="/account/profile/<%= member.id %>/photo" alt="" width="96" height="96">
+    <% } else { %>
+      <span class="manager-initials" aria-hidden="true"><%= member.name.split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase() %></span>
+    <% } %>
+    <h2><%= member.name %></h2>
+    <p>Store Manager</p>
+    <strong class="manager-status"><%= member.onDuty ? "On duty" : "Off duty" %></strong>
+  </div>
+  <dl>
+    <div><dt>Phone</dt><dd><%= member.phone || "Not assigned" %></dd></div>
+    <% if (!demo) { %><div><dt>Email</dt><dd><%= member.email %></dd></div><% } %>
+    <div><dt>Store</dt><dd><%= config.name || "Gavlee Dairy" %></dd></div>
+    <div><dt>Branch ID</dt><dd><%= config.branch || "Not assigned" %></dd></div>
+    <% if(config.address){ %><div><dt>Location</dt><dd><%= config.address %></dd></div><% } %>
+    <% if(member.dutyAt){ %><div><dt>Status since</dt><dd><%= stamp(member.dutyAt) %> IST</dd></div><% } %>
+  </dl>
+  <% if(!preview){ %>
+    <form method="post" action="/manage/profile">
+      <button name="action" value="<%= member.onDuty ? 'end-shift' : 'start-shift' %>"><%= member.onDuty ? "End shift" : "Start shift" %></button>
+    </form>
+  <% } %>
+</section>

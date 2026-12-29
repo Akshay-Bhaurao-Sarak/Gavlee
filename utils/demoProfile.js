@@ -1,5 +1,5 @@
 const { createHash } = require("node:crypto");
-const defaultHome = { label: "Home", address: "Demo House", area: "PCMC, Pune", shortArea: "PCMC, Pune" };
+const defaultHome = { label: "Home", address: "Akshay's House", area: "PCMC, Pune", shortArea: "PCMC, Pune" };
 
 function demoProfile(body) {
     if (body?.role !== "customer" || typeof body.visitor !== "string" ||

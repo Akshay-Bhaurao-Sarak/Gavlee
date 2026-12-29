@@ -24,7 +24,7 @@ router.use((req, res, next) => {
     res.locals.sample = session?.[2];
     const manager = role === "staff";
     const member = role ? new Account({
-        name: manager ? "Demo Manager" : profile?.name || "Demo Customer", role, email: "demo@example.invalid",
+        ...(manager ? require("../utils/storeFixtures").manager : { name: profile?.name || "Akshay" }), role, email: "customer@example.invalid",
         addresses: [profile?.home || defaultHome],
     }) : null;
     res.set("Cache-Control", "private, no-store");
@@ -35,7 +35,7 @@ router.post(["/account/login", "/account/signup", "/account/logout"], (req, res)
     if (!accountOriginAllowed(req)) return res.sendStatus(403);
     if (req.path === "/account/logout") {
         res.clearCookie("gavleePreview", cookie);
-        return res.redirect(303, "/home");
+        return res.redirect(303, "/");
     }
     const role = req.body?.role ?? "customer";
     if (!["customer", "staff"].includes(role)) return res.sendStatus(400);
@@ -50,7 +50,9 @@ router.post(["/account/login", "/account/signup", "/account/logout"], (req, res)
     return res.redirect(303, "/home");
 });
 router.get("/", (req, res) => res.render("listings/intro"));
-router.get("/home", (req, res) => res.render("listings/home", { homePage: true }));
+router.get("/home", (req, res) => res.render("listings/home"));
+const workforce = require("./workforce");
+router.get("/manage/:section", (req, res, next) => res.locals.manager ? workforce.page(req, res, next) : res.sendStatus(403), workforce.errors);
 router.get("/inventor", (req, res) => res.render("listings/inventor"));
 router.get("/account/staff/alerts", (req, res) => res.locals.manager
     ? res.render("includes/stockAlerts", { inventory: { urgent: [], low: [] } }) : res.sendStatus(403));
@@ -59,7 +61,7 @@ router.get("/account/:page", (req, res) => {
     const titles = { login: "Log In", signup: "Create Account", staff: "Store Dashboard" };
     if (!Object.hasOwn(titles, page)) return res.redirect("/home");
     if (page === "staff" && !res.locals.manager) return res.sendStatus(403);
-    res.render("account", { page, title: titles[page], message: "", customers: [], orders: [],
+    res.render("account", { page, section: req.query.view || "", ops: null, title: Object.hasOwn(req.app.locals.staffLinks, req.query.view) ? req.app.locals.staffLinks[req.query.view] : titles[page], message: "", customers: [], orders: [],
         inventory: { urgent: [], low: [] } });
 });
 router.get("/api/products/suggest", (req, res) => res.json(search.searchPrefix(String(req.query.q || ""))));

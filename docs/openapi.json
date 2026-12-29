@@ -1,0 +1,336 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Gavlee core HTTP API",
+    "version": "1.0.0",
+    "description": "Catalog, checkout and operational endpoints. Account actions use server-rendered forms."
+  },
+  "paths": {
+    "/ready": {
+      "get": {
+        "summary": "Check readiness including preview fallback",
+        "responses": {
+          "200": {
+            "description": "Ready"
+          },
+          "503": {
+            "description": "Live database unavailable"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Check database connectivity",
+        "responses": {
+          "200": {
+            "description": "Connected"
+          },
+          "503": {
+            "description": "Disconnected"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Scrape Prometheus metrics",
+        "security": [
+          {
+            "metricsToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-process counters and histograms",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or incorrect token"
+          },
+          "404": {
+            "description": "Disabled"
+          }
+        }
+      }
+    },
+    "/api/products/suggest": {
+      "get": {
+        "summary": "Search product prefixes",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to five matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "price": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products/stock": {
+      "get": {
+        "summary": "Read whole sellable units by product ID",
+        "responses": {
+          "200": {
+            "description": "Stock snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Optional comma-separated list of up to 100 lowercase product IDs",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/orders": {
+      "post": {
+        "summary": "Reserve a cart and begin checkout",
+        "description": "Online payments require an idempotency key. Retry with the original key, account and identical body. For delivery specify a saved destination or a street address and location.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{16,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items",
+                  "paymentMethod"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-fA-F0-9]{24}$"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 99
+                        },
+                        "flavour": {
+                          "type": "string"
+                        },
+                        "fulfillment": {
+                          "type": "string",
+                          "enum": [
+                            "pickup",
+                            "delivery"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "fulfillment": {
+                    "type": "string",
+                    "enum": [
+                      "pickup",
+                      "delivery"
+                    ],
+                    "description": "Default for lines without their own choice"
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "pay-at-store",
+                      "cod",
+                      "online"
+                    ]
+                  },
+                  "destination": {
+                    "type": "string",
+                    "description": "home or drop for a saved location"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay of existing checkout"
+          },
+          "201": {
+            "description": "Order placed or online checkout awaiting capture"
+          },
+          "400": {
+            "description": "Invalid cart, destination or payment choice"
+          },
+          "403": {
+            "description": "Online payment disabled"
+          },
+          "409": {
+            "description": "Stock or key conflict, pending setup, expired reservation or late payment review"
+          },
+          "422": {
+            "description": "Outside delivery area"
+          },
+          "502": {
+            "description": "Rejected or uncertain payment setup"
+          },
+          "503": {
+            "description": "Database or payment configuration unavailable"
+          }
+        }
+      }
+    },
+    "/orders/razorpay/verify": {
+      "post": {
+        "summary": "Verify checkout signature and retrieve capture state",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "razorpayOrderId",
+                  "razorpayPaymentId",
+                  "razorpaySignature"
+                ],
+                "properties": {
+                  "razorpayOrderId": {
+                    "type": "string"
+                  },
+                  "razorpayPaymentId": {
+                    "type": "string"
+                  },
+                  "razorpaySignature": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Captured"
+          },
+          "400": {
+            "description": "Unconfirmed or invalid"
+          },
+          "404": {
+            "description": "Unknown order or disabled"
+          },
+          "409": {
+            "description": "Conflicting payment"
+          }
+        }
+      }
+    },
+    "/api/products/{id}": {
+      "get": {
+        "summary": "Get product details and current availability",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Product details including options and sellable stock"
+          },
+          "404": {
+            "description": "Unknown product"
+          },
+          "503": {
+            "description": "Store unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "metricsToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

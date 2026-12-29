@@ -1,6 +1,30 @@
 (() => {
   'use strict'
 
+  const resend = document.querySelector('button[value="resend"][data-wait]')
+  if (resend) {
+    const available = Date.now() + Number(resend.dataset.wait)
+    function countdown() {
+      const seconds = Math.ceil((available - Date.now()) / 1000)
+      resend.disabled = seconds > 0
+      resend.textContent = seconds > 0 ? "Resend in " + seconds + "s" : "Resend code"
+      if (seconds > 0) setTimeout(countdown, 1000)
+    }
+    countdown()
+  }
+  document.querySelectorAll('.account-page form').forEach(form => {
+    const passwords = form.querySelectorAll('input[type="password"]')
+    if (!passwords.length) return
+    const label = document.createElement('label')
+    const toggle = document.createElement('input')
+    toggle.type = 'checkbox'
+    toggle.addEventListener('change', () => {
+      passwords.forEach(field => { field.type = toggle.checked ? 'text' : 'password' })
+    })
+    label.append(toggle, passwords.length > 1 ? ' Show passwords' : ' Show password')
+    passwords[passwords.length - 1].closest('label').after(label)
+  })
+
   const forms = document.querySelectorAll('.needs-validation')
 
   Array.from(forms).forEach(form => {

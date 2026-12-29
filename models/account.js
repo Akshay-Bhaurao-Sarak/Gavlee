@@ -9,16 +9,20 @@ const schema = new mongoose.Schema({
     name: { type: String, required: true, maxlength: 70 },
     email: { type: String, unique: true, required: true, maxlength: 254 },
     phone: String,
+    hasPhoto: Boolean,
+    onDuty: Boolean, dutyAt: Date,
     passwordHash: { type: String, required: true, select: false },
     session: { type: String, index: true, select: false },
     expires: Date,
+    resetDigest: { type: String, select: false, index: true, sparse: true },
+    resetExpires: { type: Date, select: false },
     role: { type: String, enum: ["customer", "staff", "admin"], default: "customer" },
     sms: Boolean,
     whatsapp: Boolean,
     addresses: [addressSchema],
     drop: addressSchema,
     milk: {
-        frequency: String, litres: Number, start: String, paused: Boolean,
+        period: String, inactive: Boolean, frequency: String, litres: Number, start: String, paused: Boolean,
         skipDates: [String], automatic: Boolean, monthly: Boolean, product: mongoose.Schema.Types.ObjectId, ratePaise: Number,
     },
     // Keep the last run when a plan is cancelled or edited on delivery day.
@@ -28,7 +32,11 @@ const schema = new mongoose.Schema({
     },
     balancePaise: { type: Number, default: 0 },
     methods: [String],
-    reports: [{ issue: String, details: String, created: Date, resolved: Boolean }],
+    demoMilkInitialized: Boolean,
+    walletPayments: [{ _id: false, orderId: String, amount: Number, paymentId: String, creditedAt: Date }],
+    reports: [{
+        replies: [{ text: String, sent: Date }],
+        evidence: Boolean, reference: String, resolution: String, issue: String, details: String, created: Date, resolved: Boolean }],
 }, { timestamps: true, optimisticConcurrency: true });
 
 schema.index({ "milk.automatic": 1, "milk.start": 1 });

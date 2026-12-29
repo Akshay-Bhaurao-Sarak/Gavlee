@@ -1,0 +1,49 @@
+<% const milkLog = section === "milk";
+   const records = milkLog ? customers : payments;
+   const base = "/account/staff?view=" + section + (detail ? "&detail=" + detail : "");
+   const columns = milkLog
+    ? ["#", "Customer", "Delivery address", "Litres", "Frequency", "Start date", "Elapsed", "Plan", "Holidays", "Status", "Details"]
+    : ["#", "Customer", "Date · IST", "Order", "Method", "Value", "Order status", "Refund / credit", "Details"];
+   const method = {cod:"COD", "pay-at-store":"Pay at store", online:"Online", wallet:"Wallet"};
+%>
+<% if (selected) { %>
+  <a href="/account/staff?view=payments">← All payments</a>
+  <h2 class="mt-4"><%= selected.customer.name %> · <%= selected.reference %></h2>
+  <p><%= selected.customer.phone || selected.customer.email || "No contact recorded" %> · <%= selected.account ? "Customer history" : "Guest order" %></p>
+<% } %>
+<div class="store-sheet <%= milkLog ? '' : 'payment-sheet' %>" tabindex="0" role="region" aria-label="<%= title %> log">
+  <table>
+    <thead><tr><% for (const label of columns) { %><th scope="col"><%= label %></th><% } %></tr></thead>
+    <tbody>
+      <% if (!records.length) { %>
+        <tr><td colspan="<%= columns.length %>" class="sheet-empty"><%= milkLog ? "No milk subscriptions to display." : "No payments to display." %></td></tr>
+      <% } %>
+      <% for (const [i,row] of records.slice(0,40).entries()) { %>
+        <tr>
+          <td><%= offset+i+1 %></td>
+          <% if (milkLog) { const plan = row.milk, info = ops.planInfo(plan); %>
+            <th scope="row"><%= row.name %><small><%= row.phone || row.email %></small></th>
+            <td class="sheet-wrap"><%= row.deliveryAddress || "—" %></td>
+            <td><%= plan.litres %> L</td><td><%= plan.frequency %></td>
+            <td><%= plan.start %></td><td><%= ops.elapsed(plan.start) %></td>
+            <td><%= info.type %><small><%= plan.automatic ? "Automatic" : "Manual" %></small></td>
+            <td class="sheet-wrap"><%= plan.skipDates.join(", ") || "None" %></td>
+            <td><span class="sheet-tag"><%= info.status %></span></td>
+          <% } else { %>
+            <th scope="row"><%= row.customer.name %><small><%= row.customer.phone || row.customer.email %></small></th>
+            <td><%= row.createdAt?.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}) || "—" %></td>
+            <td><%= row.reference %></td><td><%= method[row.paymentMethod] %></td>
+            <td>₹<%= row.total.toFixed(2) %></td>
+            <td><span class="sheet-tag"><%= row.status === "payment-review" ? "Review payment" : statusLabel(row.status,row) %></span></td>
+            <td><%= row.refundState || row.remedy || "—" %> <%= row.creditPaise ? "₹"+(row.creditPaise/100).toFixed(2) : "" %><small><%= row.refundId %></small><% if (row.paymentNote) { %><small class="sheet-wrap"><%= row.paymentNote %></small><% } %></td>
+          <% } %>
+          <td><a class="sheet-action" href="/account/staff?view=<%= section %>&amp;detail=<%= row._id %>" aria-label="View <%= milkLog ? row.name : row.reference %>">View</a></td>
+        </tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<div class="d-flex gap-4">
+  <% if (offset) { %><a href="<%= base %>&amp;offset=<%= Math.max(offset-40,0) %>">← Previous</a><% } %>
+  <% if (records.length > 40) { %><a href="<%= base %>&amp;offset=<%= offset+40 %>">Next →</a><% } %>
+</div>

@@ -1,0 +1,65 @@
+<% if(tab===2){ %>
+<p>Choose what each role can use in the <a href="/team">staff portal</a>. Staff PINs never grant access to management pages.</p>
+<div class="work-grid">
+<% for(const role of roles){ %>
+<section><h2><%= role %></h2>
+<form method="post">
+<input type="hidden" name="role" value="<%= role %>"><input type="hidden" name="tab" value="2">
+<% rights.forEach((right,i)=>{ %><label class="work-check"><input type="checkbox" name="right<%= i %>" <%= grants(config,{role}).includes(right)?"checked":"" %>><%= right %></label><% }) %>
+<button name="action" value="permissions">Save permissions</button></form></section>
+<% } %></div>
+<% }else if(tab===1||person){ %>
+<% const p=person||{}; %>
+<section class="staff-editor"><% if(!person){ %><h2>New employee</h2><% } %>
+<form method="post" class="work-fields">
+<% if(person){ %><input type="hidden" name="employee" value="<%= p.id %>"><% } %>
+<label>Full name<input name="name" required maxlength="160" value="<%= p.name %>"></label>
+<label>Phone<input name="phone" type="tel" minlength="7" maxlength="20" required value="<%= p.phone %>"></label>
+<label>Emergency contact<input name="emergency" maxlength="300" value="<%= p.emergency %>"></label>
+<label>Address<input name="address" maxlength="300" value="<%= p.address %>"></label>
+<label>Joining date<input name="joined" type="date" required value="<%= p.joined||day %>"></label>
+<label>Role<select name="role"><% for(const r of roles){ %><option <%= r===p.role?"selected":"" %>><%= r %></option><% } %></select></label>
+<label>Salary basis<select name="basis"><% for(const r of ["Monthly","Daily","Per delivery"]){ %><option <%= r===p.basis?"selected":"" %>><%= r %></option><% } %></select></label>
+<label>Base rate (₹)<input name="rate" type="number" min="0" step="0.01" required value="<%= person?p.rate/100:'' %>"></label>
+<label>Overtime per hour (₹)<input name="overtime" type="number" min="0" step="0.01" required value="<%= person?p.overtime/100:0 %>"></label>
+<% if(secure){ %><label>Bank or UPI details · leave blank to keep<input name="payout" maxlength="160" autocomplete="off"></label><% } %>
+<button name="action" value="<%= person?'edit':'add' %>"><%= person?"Save employee":"Create staff login & PIN" %></button>
+</form>
+<p>Rate changes apply to all unpaid months. Paid slips retain their original rates.</p>
+<% if(!secure&&!demo){ %><p>Configure STAFF_DATA_KEY to enable encrypted documents and payout details.</p><% } %>
+</section>
+<% if(person){ %>
+<section><h2>Staff access</h2><p>Login · <code><%= p.login %></code> · <%= p.active?'Active':'Inactive' %></p>
+<form method="post" class="work-row"><input name="employee" type="hidden" value="<%= p.id %>">
+<button name="action" value="access"><%= p.active?'Deactivate':'Reactivate' %></button>
+<% if(p.active){ %><button name="action" value="pin">Reset PIN & end session</button><% } %></form></section>
+<% if(secure){ %>
+<section><h2>Private records</h2>
+<% if(hasPayout){ %><a href="/manage/staff/<%= p.id %>/payout" target="_blank" rel="noopener">View payout details</a><% } %>
+<% for(const kind of ["identity","licence"]){ %>
+<form method="post" enctype="multipart/form-data" action="/manage/proof/<%= p.id %>/<%= kind %>">
+<label><%= kind==="identity"?"Masked identity proof":"Driving licence" %> · JPEG or PNG, 1 MB maximum<input type="file" name="photo" accept="image/jpeg,image/png" required></label>
+<button>Upload <%= kind %></button>
+<% if(proofs.some(d=>d.kind===kind)){ %><a href="/manage/staff/<%= p.id %>/<%= kind %>" target="_blank" rel="noopener">View saved document</a><% } %>
+</form><% } %></section><% } } %>
+<% }else{ %>
+<section><h2>All employees · <%= people.length %></h2>
+<% if(!people.length){ %><p>Your directory is empty. <a href="/manage/staff?tab=1">Onboard your first employee</a>.</p><% } %>
+<% if(people.length){ %>
+<div class="store-sheet employee-sheet" tabindex="0" role="region" aria-label="Employees">
+<table>
+  <thead><tr><th>Name</th><th>Role</th><th>Phone number</th><th>Wage type</th><th>Wages</th><th>Profile</th></tr></thead>
+  <tbody>
+    <% for(const p of people){ %>
+      <tr>
+        <th scope="row"><%= p.name %><% if(!p.active){ %><small>Inactive</small><% } %></th>
+        <td><%= p.role %></td><td><%= p.phone %></td><td><%= p.basis %></td><td><%= money(p.rate) %></td>
+        <td><a class="sheet-action" href="/manage/staff?id=<%= p.id %>" aria-label="View profile for <%= p.name %>">View profile</a></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table>
+</div>
+<% } %>
+</section><a href="/team">Staff PIN sign-in →</a>
+<% } %>

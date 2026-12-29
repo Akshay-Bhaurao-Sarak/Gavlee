@@ -1,11 +1,16 @@
-<nav class="navbar navbar-expand-md border-bottom custom-navbar sticky-top">
+<nav class="navbar navbar-expand-md<%= manager ? " manager-bar" : "" %> border-bottom custom-navbar sticky-top">
     <div class="container-fluid">
 
-        <span class="navbar-brand">
+        <% if (manager) { %><a href="/account/staff" aria-label="Store Dashboard" class="navbar-brand"><% } else { %><span class="navbar-brand"><% } %>
             <img src="/logo.png" alt="My Logo" height="45">
-        </span>
+        <% if (manager) { %></a><% } else { %></span><% } %>
 
-        <% if (typeof member !== "undefined" && member && !manager && !preview) { %>
+        <% if (manager) { %>
+          <div class="nav-location store-location">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+            <span><small>Gowri Store, Shivajinagar,</small><strong>Pune</strong></span>
+          </div>
+        <% } else if (typeof member !== "undefined" && member && !preview) { %>
             <%- include("location.ejs") %>
         <% } %>
         <button class="navbar-toggler" type="button"
@@ -21,17 +26,17 @@
         <div class="collapse navbar-collapse" id="navbarNavAltMarkup">
             <div class="navbar-nav">
                 <a class="nav-link" href="/home">Home</a>
-                <a class="nav-link" href="/listings">All Products</a>
+                <a class="nav-link" href="/listings" <%= typeof allListings !== "undefined" ? "aria-current=page" : "" %>><%= manager ? "Products" : "All Products" %></a>
                 <% if (manager) { %>
                   <a class="nav-link" href="/listings/new">Add Products</a>
                 <% } %>
+                <% if (manager) { for (const [key,label] of Object.entries(staffLinks)) { %>
+                  <a class="nav-link" href="<%= '/account/staff?view=' + key %>" <%= typeof section !== 'undefined' && section === key ? 'aria-current=page' : '' %>><%= label %></a>
+                <% } } %>
                 <a class="nav-link" href="/inventor">Inventor</a>
             </div>
         </div>
-
-        <% if (demo && typeof homePage !== "undefined" && homePage && member) { %>
-            <%- include("demoLogin.ejs") %>
-        <% } %>
+        <% if (demo) { %><%- include("demoLogin.ejs") %><% } %>
         <div class="navbar-actions">
             <%- include("accountMenu.ejs", { member: typeof member !== "undefined" && member }) %>
             <% if (!manager) { %>

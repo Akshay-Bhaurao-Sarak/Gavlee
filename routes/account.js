@@ -9,9 +9,10 @@ const milkJobs = require("../jobs/milk");
 const Listing = require("../models/listing");
 
 const { addressFrom, LocationError } = require("../utils/location");
+const staffOps = require("./staff");
 const activeDelivery = member => ({
     account: member._id, fulfillment: { $in: ["delivery", "mixed"] },
-    status: { $in: ["placed", "preparing", "out for delivery"] },
+    status: { $in: ["placed", "preparing", "packed", "out for delivery"] },
 });
 
 const cookie = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" };
@@ -23,9 +24,25 @@ function sessionName(res) {
     return res.app.locals.demo ? "gavleeDemoSession" : "gavleeSession";
 }
 
+// Translate older generated labels for display without migrating stored accounts.
+function displayProfile(member) {
+    if (member.isStaff && ["Store Manager","Demo Manager"].includes(member.name)) {
+        const manager = require("../utils/storeFixtures").manager;
+        Object.assign(member, manager, { onDuty: member.onDuty ?? manager.onDuty });
+    }
+    if (["Demo Customer", "Customer"].includes(member.name)) member.name = "Akshay";
+    if (!member.isStaff && !member.demoMilkInitialized && !member.milk.frequency) {
+        member.milk = sampleMilk();
+    }
+    for (const place of member.addresses) {
+        if (place.address === "Demo House" || (place.address === "Sample House" && place.area === "PCMC, Pune")) place.address = defaultHome.address;
+    }
+}
+
 async function identify(req, res, next) {
     const token = req.headers.cookie?.split(/;\s*/).find(pair => pair.startsWith(sessionName(res) + "="))?.split("=")[1];
     res.locals.member = /^[a-f0-9]{64}$/.test(token) ? await Account.findOne({ session: digest(token), expires: { $gt: new Date() } }) : null;
+    if (req.app.locals.demo && req.method === "GET" && res.locals.member) displayProfile(res.locals.member);
     res.locals.canTrack = Boolean(res.locals.member && req.method === "GET" &&
         await Order.exists(activeDelivery(res.locals.member)));
     res.set("Cache-Control", "private, no-store");
@@ -50,6 +67,10 @@ async function signIn(account, res) {
 
 const { demoProfile, defaultHome } = require("../utils/demoProfile");
 
+function sampleMilk() {
+    return { frequency: "Daily", litres: 1.5, start: new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10), paused: false };
+}
+
 async function demoLogin(req, res) {
     const profile = demoProfile(req.body);
     if (req.params.page === "signup" && !profile) return res.sendStatus(400);
@@ -61,7 +82,7 @@ async function demoLogin(req, res) {
     const visitor = profile?.id || previous?.email.split("@")[0].split("-")[0] || crypto.randomBytes(16).toString("hex");
     const email = visitor + "-" + role + "@example.invalid";
     const account = await Account.findOne({ email }) || new Account({
-        role, email, name: staff ? "Demo Manager" : profile?.name || "Demo Customer",
+        role, email, ...(staff ? require("../utils/storeFixtures").manager : { name: profile?.name || "Akshay", milk: sampleMilk(), demoMilkInitialized: true }),
         passwordHash: crypto.randomBytes(64).toString("hex"),
         addresses: [profile?.home || defaultHome],
     });
@@ -79,14 +100,30 @@ const Challenge = require("../models/emailChallenge");
 const mail = require("../utils/mail");
 const verificationLifetime = 10 * 60000;
 
-async function challenge(user, res, fail) {
+// Only a digest is persisted. Delivery happens outside the request so that
+// SMTP latency cannot disclose whether an address has an account.
+async function requestReset(email) {
+    const token = crypto.randomBytes(16).toString("hex");
+    const resetDigest = digest(token);
+    const result = await Account.updateOne({
+        email, $or: [{ resetExpires: null }, { resetExpires: { $lte: new Date(Date.now() + verificationLifetime - 60000) } }],
+    }, { $set: { resetDigest, resetExpires: new Date(Date.now() + verificationLifetime) } });
+    if (!result.modifiedCount) return;
+    try { await mail.sendCode(email, token, true); }
+    catch (error) {
+        await Account.updateOne({ email, resetDigest }, { $unset: { resetDigest: 1, resetExpires: 1 } });
+        throw error;
+    }
+}
+
+async function challenge(user, res, fail, prior) {
     const secret = crypto.randomBytes(32).toString("hex");
     const code = crypto.randomInt(100000, 1000000).toString();
     const browser = digest(secret);
     const now = Date.now();
     try {
         await Challenge.replaceOne({
-            _id: user.email, sent: { $lte: new Date(now - 60000) },
+            _id: user.email, ...(prior ? { browser: prior } : {}), sent: { $lte: new Date(now - 60000) },
         }, {
             _id: user.email, browser, proof: digest(secret + code), attempts: 5,
             sent: new Date(now), expires: new Date(now + verificationLifetime),
@@ -109,8 +146,23 @@ async function challenge(user, res, fail) {
     return res.redirect(303, "/account/verify");
 }
 
+function verificationCookie(req) {
+    return req.headers.cookie?.match(/(?:^|;\s*)gavleeVerify=([a-f0-9]{64})(?:;|$)/)?.[1];
+}
+
 async function verify(req, res, fail) {
-    const secret = req.headers.cookie?.match(/(?:^|;\s*)gavleeVerify=([a-f0-9]{64})(?:;|$)/)?.[1];
+    const secret = verificationCookie(req);
+    if (req.body?.action === "resend" && secret) {
+        const browser = digest(secret);
+        const prior = await Challenge.findOne({ browser, expires: { $gt: new Date() }, attempts: { $gt: 0 } });
+        if (!prior) return fail("Code expired. Please restart sign-in.");
+        if (Date.now() - prior.sent.getTime() < 60000) return fail("Wait a minute before requesting another code.");
+        const user = prior.registration
+            ? new Account({ ...prior.registration, email: prior._id, passwordHash: prior.passwordHash })
+            : await Account.findOne({ _id: prior.account, email: prior._id, passwordHash: prior.passwordHash }).select("+passwordHash");
+        if (!user) return fail("Please restart sign-in.");
+        return challenge(user, res, fail, browser);
+    }
     const code = req.body?.code;
     const invalid = () => fail("Invalid or expired code. Try again or restart sign-in.");
     if (!secret || typeof code !== "string" || !/^\d{6}$/.test(code)) return invalid();
@@ -131,10 +183,10 @@ async function verify(req, res, fail) {
 }
 
 const pages = {
-    verify: "Verify your email",
+    forgot: "Forgot password", reset: "Reset password", verify: "Verify your email",
     login: "Log In", signup: "Create Account", track: "Track Delivery",
-    orders: "My Orders", milk: "Milk Subscriptions", addresses: "Saved Addresses",
-    wallet: "Gavlee Wallet / Payments", profile: "Edit Profile", support: "Help & Support",
+    orders: "My Orders", milk: "Milk Subscriptions",
+    wallet: "Gavlee Wallet / Payments", profile: "Edit Profile", support: "Raise a Ticket",
     staff: "Store Dashboard",
 };
 const { z } = require("zod");
@@ -145,8 +197,12 @@ const credentials = z.object({
 router.use("/:page", (req, res, next) => {
     const { page } = req.params;
     if (!Object.hasOwn(pages, page) && !["logout", "reorder", "location"].includes(page)) return res.sendStatus(404);
-    if (!["login", "signup", "verify"].includes(page) && !res.locals.member) return res.redirect("/account/login");
-    if (req.app.locals.demo && page === "verify") return res.sendStatus(403);
+    if (!["login", "signup", "forgot", "reset", "verify"].includes(page) && !res.locals.member) return res.redirect("/account/login");
+    if (req.app.locals.demo && ["verify", "forgot", "reset"].includes(page)) return res.sendStatus(403);
+    if (page === "profile" && res.locals.member?.isStaff && !req.params.id) {
+        if (req.method !== "GET" && req.method !== "HEAD") return res.sendStatus(403);
+        if (req.path === "/") return res.redirect("/manage/profile");
+    }
     if (page === "track" && !res.locals.canTrack) return res.redirect("/account/orders");
     if (page === "staff" && !res.locals.member.isStaff) return res.sendStatus(403);
     if (req.method === "POST") {
@@ -159,28 +215,90 @@ async function render(req, res, message = "") {
     const { page } = req.params;
     const { member } = res.locals;
     if (!Object.hasOwn(pages, page)) return res.sendStatus(404);
+    if (page === "verify") {
+        const secret = verificationCookie(req);
+        const challenge = secret && await Challenge.findOne({ browser: digest(secret) }).select("sent").lean();
+        res.locals.resendDelay = challenge ? Math.max(0, challenge.sent.getTime() + 60000 - Date.now()) : 0;
+    }
+    if (page === "staff" && req.query.view === "orders") return res.redirect("/account/staff?view=inventory#queue");
+    const section = page === "staff" ? req.query.view || "" : "";
+    if (typeof section !== "string" || (section && !Object.hasOwn(req.app.locals.staffLinks, section))) return res.sendStatus(404);
+    const show = key => page === "staff" && (!section || section === key);
+    const closed = section === "support" && req.query.state === "closed";
+    const detail = ["milk", "payments", "support"].includes(section) ? req.query.detail : undefined;
+    if (detail !== undefined && (typeof detail !== "string" || !/^[a-f0-9]{24}$/.test(detail))) return res.sendStatus(400);
+    const offset = ["milk", "payments"].includes(section) ? Number(req.query.offset || 0) : 0;
+    if (!Number.isInteger(offset) || offset < 0 || offset > 10000000) return res.sendStatus(400);
+    const selected = section === "payments" && detail ? await Order.findById(detail).lean() : null;
+    if (section === "payments" && detail && !selected) return res.sendStatus(404);
+    const scope = selected ? selected.account ? { account: selected.account } : { _id: selected._id } : {};
+    const payments = section === "payments" ? await Order.find(scope)
+        .select("customer reference total paymentMethod status createdAt paymentNote refundState refundId creditPaise remedy")
+        .sort({ _id: -1 }).skip(offset).limit(41).lean() : [];
     const orders = page === "track" ? await Order.find(activeDelivery(member)).sort("-createdAt")
         : page === "orders" ? await Order.find({ account: member._id }).sort("-createdAt")
         : page === "wallet" ? await Order.find({ account: member._id, paymentMethod: "wallet" }).sort("-milkDay").limit(10)
-        : page === "staff" ? await Order.find({ status: { $in: ["placed", "preparing", "out for delivery", "ready for pickup"] } }).sort("createdAt") : [];
-    const customers = page === "staff" ? await Account.find({
-        $or: [{ "milk.frequency": { $exists: true } }, { "reports.resolved": false }],
-    }).select("name email phone addresses milk milkRun reports") : [];
+        : show("inventory") ? await Order.find({ status: { $in: staffOps.active } }).sort("createdAt") : [];
+    const customers = show("milk") || show("support") ? await Account.find(
+        section === "milk" ? { "milk.frequency": { $exists: true }, ...(detail ? { _id: detail } : {}) } :
+        section === "support" ? { reports: { $elemMatch: { resolved: closed, ...(detail ? { _id: detail } : {}) } } } :
+        { $or: [{ "milk.frequency": { $exists: true } }, { "reports.resolved": false }] }
+    ).select("name email phone hasPhoto addresses milk milkRun reports").sort({ name: 1, _id: 1 })
+        .skip(section === "milk" && !detail ? offset : 0).limit(section === "milk" ? 41 : 0) : [];
+    if (["milk", "support"].includes(section) && detail && !customers.length) return res.sendStatus(404);
+    if (req.app.locals.demo) {
+        customers.forEach(displayProfile);
+        for (const order of orders) {
+            if (order.customer?.name === "Demo Customer") order.customer.name = "Customer";
+            if (order.address) order.address = order.address.replace(/^Demo House(?=,|$)/, defaultHome.address);
+        }
+    }
     const milkQuote = page === "milk" && req.app.locals.milkEnabled ? await milkJobs.quote() : null;
     const credits = page === "wallet" ? await MilkCashback.find({ account: member._id }).sort("-month").limit(12) : [];
     const inventory = page === "staff" ? require("../utils/catalog").alerts() : null;
-    res.render("account", { inventory, page, title: res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
+    const planning = show("inventory") ? await require("../utils/planning").plan() : [];
+    const review = show("payments") && (!section || selected) ? await Order.find({ ...scope,
+        $or: [{ status: "pending", createdAt: { $lt: new Date(Date.now() - 30 * 60000) } },
+            { status: "payment-review" }],
+    }).sort({ status: 1, createdAt: 1 }).select("refundState refundId status reference total createdAt razorpayOrderId paymentMethod").lean() : [];
+    const after = req.query.after;
+    if (section === "inventory" && after !== undefined && (typeof after !== "string" || !/^[a-f0-9]{24}$/i.test(after))) return res.sendStatus(400);
+    const stockRows = section === "inventory" ? await Listing.find(after ? { _id: { $gt: after } } : {})
+        .select("title stock batches hidden").sort({ _id: 1 }).limit(41).lean() : [];
+    const ops = page === "staff" ? await staffOps.overview(section, customers, selected && scope, orders) : null;
+    res.render("account", { closed, payments, selected, offset, detail, stockRows, section, ops, planning, review, inventory, page, title: req.app.locals.staffLinks[section] || res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
 }
 router.get("/staff/alerts", (req, res) => {
     res.render("includes/stockAlerts", { inventory: require("../utils/catalog").alerts() });
 });
-router.get("/:page", (req, res) => render(req, res, req.query.saved === "1" ? "Changes saved." : ""));
+const evidence = require("./evidence");
+router.get("/support/:id/evidence", evidence.show);
+router.get("/profile/:id/photo", evidence.avatar);
+router.post("/profile/photo/delete", evidence.deleteAvatar);
+require("./wallet").install(router);
+router.post("/profile/photo", require("express-rate-limit").rateLimit({ windowMs: 60000, limit: 6 }),
+    evidence.parse, evidence.read, evidence.uploadAvatar);
+router.post("/support/acknowledge", async (req, res) => {
+    const { report, reply } = req.body || {};
+    if (![report, reply].every(id => typeof id === "string" && /^[a-f0-9]{24}$/.test(id))) return res.sendStatus(400);
+    const member = res.locals.member;
+    const ticket = member.reports.id(report);
+    if (!ticket || ticket.resolved || ticket.replies.at(-1)?.id !== reply) return res.sendStatus(409);
+    const result = await Account.updateOne(
+        { _id: member._id, __v: member.__v, "reports._id": report },
+        { $set: { "reports.$.resolved": true, "reports.$.resolution": "Acknowledged and closed" }, $inc: { __v: 1 } }
+    );
+    if (!result.modifiedCount) return res.sendStatus(409);
+    res.redirect(303, "/account/support#ticket-" + report);
+});
+router.post("/support", require("express-rate-limit").rateLimit({ windowMs: 60000, limit: 10 }), evidence.parse, evidence.read);
+router.get("/:page", (req, res) => render(req, res, req.query.saved === "1" ? (req.params.page === "support" ? "Ticket sent to the store manager." : "Changes saved.") : ""));
 
 router.post("/reorder", async (req, res) => {
     const order = await Order.findOne({ account: res.locals.member._id, reference: field(req.body.reference) });
     if (!order) return res.sendStatus(404);
     if (order.milkDay) return res.status(409).json({ error: "Manage morning deliveries under Milk Subscriptions." });
-    const products = await Listing.find({ _id: { $in: order.items.map(item => item.listing) } });
+    const products = await Listing.find({ hidden: { $ne: true }, _id: { $in: order.items.map(item => item.listing) } });
     const cart = [];
     for (const item of order.items) {
         const product = products.find(p => p._id.equals(item.listing));
@@ -202,6 +320,25 @@ router.post("/:page", async (req, res, next) => {
     const validPassword = password.length >= 10 && password.length <= 128;
     try {
         switch (page) {
+        case "forgot": {
+            const email = credentials.shape.email.safeParse(b.email);
+            if (!email.success) return fail("Enter a valid email address.");
+            void requestReset(email.data).catch(() => console.error("Password reset delivery failed"));
+            return res.redirect(303, "/account/reset");
+        }
+        case "reset": {
+            if (!validPassword) return fail("Use a password of 10–128 characters.");
+            if (typeof b.code !== "string" || !/^[0-9a-f]{32}$/.test(b.code)) return fail("Invalid or expired reset code.");
+            const hash = await passwordHash(password);
+            const result = await Account.updateOne({
+                resetDigest: digest(b.code), resetExpires: { $gt: new Date() },
+            }, {
+                $set: { passwordHash: hash }, $inc: { __v: 1 },
+                $unset: { session: 1, expires: 1, resetDigest: 1, resetExpires: 1 },
+            });
+            if (!result.modifiedCount) return fail("Invalid or expired reset code.");
+            return res.redirect(303, "/account/login");
+        }
         case "verify": return await verify(req, res, fail);
         case "signup":
         case "login": {
@@ -224,7 +361,7 @@ router.post("/:page", async (req, res, next) => {
         case "logout":
             await Account.updateOne({ _id: member._id }, { $unset: { session: 1, expires: 1 } });
             res.clearCookie(sessionName(res), cookie);
-            return res.redirect(303, "/home");
+            return res.redirect(303, "/");
         case "location": {
             if (b.action === "reset") member.drop = undefined;
             else {
@@ -239,38 +376,40 @@ router.post("/:page", async (req, res, next) => {
             return res.json({ saved: true });
         }
         case "profile": {
-            if (!name) return fail("Enter your name.");
-            member.name = name;
-            member.phone = field(b.phone, 20);
+            if (b.accountSection === "address") {
+                const error = await updateAddress(member, b);
+                if (error) return fail(error);
+                await member.save();
+                return res.redirect(303, "/account/profile?saved=1");
+            }
+            if (b.accountSection === "details") {
+                if (!name) return fail("Enter your name.");
+                member.name = name;
+                member.phone = field(b.phone, 20);
+                break;
+            }
+            if (b.accountSection !== "preferences") {
+                if (!name) return fail("Enter your name.");
+                member.name = name;
+                member.phone = field(b.phone, 20);
+            }
             member.sms = b.sms === "on";
             member.whatsapp = b.whatsapp === "on";
-            if (password && req.app.locals.demo) return fail("Password changes are disabled in the demo.");
+            if (password && req.app.locals.demo) return fail("Password changes are unavailable for this profile.");
             if (password) {
                 const current = await Account.findById(member._id).select("+passwordHash");
                 if (!validPassword || !await matches(current, fieldPassword(b.current))) return fail("Check your current password and use 10–128 characters for the new password.");
+                member.$set({ resetDigest: undefined, resetExpires: undefined });
+                member.markModified("resetDigest");
+                member.markModified("resetExpires");
                 member.passwordHash = await passwordHash(password);
                 await signIn(member, res);
                 return res.redirect(303, "/account/profile?saved=1");
             }
             break;
         }
-        case "addresses": {
-            const place = member.addresses.find(p => p.id === b.id);
-            if (place && b.action === "delete") place.deleteOne();
-            else if (place && b.action === "default") {
-                const places = member.addresses.filter(p => p !== place);
-                member.addresses = [place, ...places];
-            } else {
-                const data = { ...await addressFrom(b), label: field(b.label, 30), gate: field(b.gate, 140) };
-                if (!data.label) return fail("Enter a label and complete address.");
-                if (place) place.set(data);
-                else if (member.addresses.length < 10) member.addresses.push(data);
-                else return fail("You can save up to 10 addresses.");
-            }
-            if (!member.addresses[0]?.area && member.milk.frequency) return fail("Keep a confirmed home address for your milk plan.");
-            break;
-        }
         case "milk": {
+            if (req.app.locals.demo) member.demoMilkInitialized = true;
             if (b.action === "cancel") member.milk = {};
             else {
                 const litres = Number(b.litres);
@@ -306,17 +445,28 @@ router.post("/:page", async (req, res, next) => {
             break;
         }
         case "support":
-            if (!["Missed delivery", "Spoiled milk", "Other"].includes(b.issue) || !field(b.details)) return fail("Select an issue and describe it.");
-            member.reports.push({ issue: b.issue, details: field(b.details, 600), created: new Date(), resolved: false });
-            break;
-        case "staff":
-            if (b.report) {
-                await Account.updateOne({ "reports._id": field(b.report) }, { $set: { "reports.$.resolved": true } });
-            } else {
-                if (!["preparing", "out for delivery", "ready for pickup", "completed"].includes(b.status)) return fail("Choose a valid order status.");
-                await Order.updateOne({ reference: field(b.reference), status: { $nin: ["pending", "completed"] } }, { status: b.status });
+            if (!["General enquiry", "Missed delivery", "Spoiled milk", "Missing crate", "Wrong item", "Other"].includes(b.issue) || !field(b.details)) return fail("Select an issue and describe it.");
+            if (field(b.reference) && !await Order.exists({ reference: field(b.reference), account: member._id })) return fail("Check your order reference.");
+            await evidence.save(member, { reference: field(b.reference), issue: b.issue, details: field(b.details, 600), created: new Date(), resolved: false }, req.photo);
+            return res.redirect(303, "/account/support?saved=1");
+        case "staff": {
+            const detail = req.query.detail;
+            if (detail !== undefined) {
+                if (typeof detail !== "string" || !/^[a-f0-9]{24}$/.test(detail)) return res.sendStatus(400);
+                if (req.query.view === "payments") {
+                    const source = await Order.findById(detail);
+                    if (!source || !await Order.exists({ reference: field(b.reference),
+                        ...(source.account ? { account: source.account } : { _id: source._id }) })) return res.sendStatus(403);
+                } else if (req.query.view === "support" && detail !== b.report) return res.sendStatus(403);
+                else if (req.query.view === "milk" && detail !== b.customer) return res.sendStatus(403);
             }
-            return res.redirect(303, "/account/staff?saved=1");
+            const status = await staffOps.update(req, res);
+            if (status !== 303) return res.status(status).send(status === 502 ? "Verify the refund in Razorpay before taking further action." :
+                "Action unavailable. Check the latest order, stock, payment or delivery window.");
+            if (req.query.view === "support") return res.redirect(303, "/account/staff?view=support" + (b.action === "reply" ? "#ticket-" + b.report : ""));
+            const view = Object.hasOwn(req.app.locals.staffLinks, req.query.view) ? "&view=" + req.query.view : "";
+            return res.redirect(303, "/account/staff?saved=1" + view + (detail ? "&detail=" + detail : ""));
+        }
         default: return res.sendStatus(404);
         }
         await member.save();
@@ -336,4 +486,22 @@ router.post("/:page", async (req, res, next) => {
 function fieldPassword(value) {
     return typeof value === "string" ? value.slice(0, 128) : "";
 }
+
+async function updateAddress(member, body) {
+    const place = member.addresses.find(address => address.id === body.id);
+    if (place && body.action === "delete") place.deleteOne();
+    else if (place && body.action === "default") {
+        const places = member.addresses.filter(address => address !== place);
+        member.addresses = [place, ...places];
+    } else {
+        const data = { ...await addressFrom(body), label: field(body.label, 30), gate: field(body.gate, 140) };
+        if (!data.label) return "Enter a label and complete address.";
+        if (place) place.set(data);
+        else if (member.addresses.length < 10) member.addresses.push(data);
+        else return "You can save up to 10 addresses.";
+    }
+    if (!member.addresses[0]?.area && member.milk.frequency) return "Keep a confirmed home address for your milk plan.";
+    return null;
+}
+
 module.exports = { identify, router };

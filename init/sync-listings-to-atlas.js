@@ -11,7 +11,7 @@ const deserialize = value => BSON.EJSON.parse(value, { relaxed: false });
 // Local test counts and live stock reservations belong to separate databases.
 function syncFields(name, document) {
     if (name !== "listings") return document;
-    const { stock, stockHolds, batches, ...catalog } = document;
+    const { stock, stockHolds, batches, discarded, ...catalog } = document;
     return catalog;
 }
 
@@ -47,7 +47,7 @@ async function syncDocument(collection, before, after) {
     const unchanged = { _id: id, $expr: { $eq: ["$$ROOT", { $literal: existing }] } };
     if (!desired) return (await collection.deleteOne(unchanged)).deletedCount === 1;
     if (collection.collectionName === "listings") {
-        for (const field of ["stock", "stockHolds", "batches"]) {
+        for (const field of ["stock", "stockHolds", "batches", "discarded"]) {
             if (Object.hasOwn(existing, field)) desired[field] = existing[field];
         }
     }

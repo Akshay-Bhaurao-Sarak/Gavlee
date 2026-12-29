@@ -26,6 +26,14 @@ async function confirmCapture(order, paymentId, eventId) {
         );
         if (result.modifiedCount) return "placed";
 
+        // Never place an order whose inventory has already been returned.
+        const late = await Order.updateOne(
+            { ...match, status: "expired", razorpayPaymentId: null },
+            { $set: { ...capture, status: "payment-review" } }
+        );
+        if (late.modifiedCount || await Order.exists({ ...match, status: "payment-review", razorpayPaymentId: paymentId }))
+            return "review";
+
         // Checkout may have won the race. Attach the first signed event without
         // resetting a later fulfillment status or repeating placement actions.
         const paid = { ...match, razorpayPaymentId: paymentId, status: { $ne: "pending" } };
@@ -42,6 +50,24 @@ async function confirmCapture(order, paymentId, eventId) {
         if (error.code === 11000) return "conflict";
         throw error;
     }
+}
+
+// A signed capture may arrive after the provider created the order but
+// before its ID was saved. Require our receipt, notes and original amount.
+async function recoverReceipt(payment) {
+    const { RAZORPAY_KEY_ID: key, RAZORPAY_KEY_SECRET: secret } = process.env;
+    const match = { paymentMethod: "online", status: "pending", providerStarted: true, razorpayOrderId: null };
+    if (!key || !secret || !/^order_[A-Za-z0-9]+$/.test(payment.order_id) || !await Order.exists(match)) return null;
+    const response = await fetch("https://api.razorpay.com/v1/orders/" + payment.order_id, {
+        headers: { Authorization: "Basic " + Buffer.from(key + ":" + secret).toString("base64") },
+        signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const receipt = await response.json();
+    if (receipt.id !== payment.order_id || receipt.currency !== "INR" || receipt.amount !== payment.amount ||
+        typeof receipt.receipt !== "string" || receipt.receipt !== receipt.notes?.gavlee_reference) return null;
+    return Order.findOneAndUpdate({ ...match, reference: receipt.receipt, total: payment.amount / 100 },
+        { $set: { razorpayOrderId: payment.order_id } }, { returnDocument: "after" });
 }
 
 function webhook(connectToDatabase, finishDrop) {
@@ -70,12 +96,16 @@ function webhook(connectToDatabase, finishDrop) {
 
         await connectToDatabase();
         await Order.init();
-        const order = await Order.findOne({ razorpayOrderId: payment.order_id, paymentMethod: "online" });
-        if (!order) return res.sendStatus(503);
+        const order = await Order.findOne({ razorpayOrderId: payment.order_id, paymentMethod: "online" })
+            || await recoverReceipt(payment);
+        if (!order) return res.sendStatus(await require("./wallet").credit(payment) ? 200 : 503);
         if (payment.amount !== Math.round(order.total * 100)) return res.sendStatus(409);
         const result = await confirmCapture(order, payment.id, eventId);
         if (result === "conflict") return res.sendStatus(409);
-        if (result === "placed") await finishDrop(order);
+        if (result === "placed" || result === "confirmed") {
+            await require("../utils/inventory").commitStock(order);
+            await finishDrop(order);
+        }
         return res.sendStatus(200);
     };
 }

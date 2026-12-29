@@ -1,0 +1,8 @@
+<% const pay=calculate(p,record); %>
+<h2><%= p.name %> · <%= record.month %></h2>
+<p><%= pay.basis %> · <%= money(pay.rate) %> × <%= pay.units %></p>
+<dl>
+<% for(const [label,key] of [["Base pay","base"],["Overtime","extra"],["Bonuses","bonus"],["Khata & deductions","deductions"],["Net pay","net"]]){ %><div><dt><%= label %></dt><dd><%= money(pay[key]) %></dd></div><% } %>
+</dl>
+<strong><%= record.paid?"Paid · "+record.mode+" · "+stamp(record.paid)+" IST":"Pending" %></strong>
+<% for(const entry of record.entries){ %><p><%= entry.kind %> · <%= money(entry.amount) %> · <%= entry.note %></p><% } %>

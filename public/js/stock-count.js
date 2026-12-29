@@ -6,7 +6,8 @@
         if (loading || document.hidden || !products.length) return;
         loading = true;
         try {
-            const response = await fetch("/api/products/stock", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+            const ids = [...new Set(Array.from(products, p => p.dataset.productId))];
+            const response = await fetch("/api/products/stock?ids=" + ids.join(","), { cache: "no-store", signal: AbortSignal.timeout(8000) });
             if (!response.ok) return;
             const levels = await response.json();
             let changed = false;

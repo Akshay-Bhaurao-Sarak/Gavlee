@@ -61,6 +61,37 @@
     return loader;
   }
 
+  const savedMap = document.getElementById("deliveryMap");
+  if (savedMap && key) {
+    const fallback = savedMap.nextElementSibling;
+    let failed = false;
+    function useEmbed() {
+      failed = true;
+      savedMap.hidden = true;
+      fallback.hidden = false;
+    }
+    window.addEventListener("gavleeMapsFailed", useEmbed);
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      loadGoogleMaps().then(async maps => {
+        const { lat, lng, point } = savedMap.dataset;
+        const center = lat && lng ? { lat: Number(lat), lng: Number(lng) }
+          : (await new maps.Geocoder().geocode({ address: point, region: "IN" })).results[0].geometry.location;
+        if (failed) return;
+        savedMap.hidden = false;
+        const map = new maps.Map(savedMap, {
+          center, mapId, zoom: lat ? 17 : 14, mapTypeId: "hybrid",
+          tilt: 0, streetViewControl: false, clickableIcons: false,
+        });
+        new maps.marker.AdvancedMarkerElement({ map, position: center, title: "Delivery location" });
+        new maps.TrafficLayer().setMap(map);
+        fallback.hidden = true;
+      }).catch(useEmbed);
+    });
+    observer.observe(savedMap.parentElement);
+  }
+
   let nextListId = 0;
   for (const box of document.querySelectorAll(".place-fields")) {
     const input = box.querySelector("[name=location]");

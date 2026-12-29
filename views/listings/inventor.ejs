@@ -15,9 +15,12 @@
       </div>
     </header>
     <div class="inventor-profile">
-      <div class="inventor-portrait">
-        <span aria-hidden="true">AS</span>
-      </div>
+      <% if (inventorPhoto) { %>
+        <img class="inventor-portrait" src="data:image/jpeg;base64,<%= inventorPhoto %>"
+             alt="Akshay S." draggable="false" oncontextmenu="return false">
+      <% } else { %>
+        <span class="inventor-portrait" aria-hidden="true">AS</span>
+      <% } %>
       <div>
         <h2>Akshay S.</h2>
         <p class="inventor-role">Full-stack developer &amp; product builder</p>
@@ -33,24 +36,29 @@
         <h2>About me</h2>
         <p>I’m a full-stack developer interested in how software can help local businesses serve their customers.</p>
         <p>For Gavlee, I worked on everything from the product pages shoppers browse to the way the store records orders in MongoDB.</p>
-        <h3>Giving Gavlee its identity</h3>
-        <p>The ninja cow introduces the store and turns a simple receipt into a scene at an evening dairy market. I wanted customers to recognize Gavlee even before they read the name.</p>
       </section>
       <section>
-        <h2>My thought process</h2>
-        <h3>Start with the shopper</h3>
-        <p>Someone ordering milk for tomorrow should be able to choose pickup or delivery without creating an account.</p>
-        <h3>Check the details</h3>
-        <p>A cart can sit open while the catalog changes. Gavlee checks pickup availability again before checkout.</p>
+        <h2>Authentication &amp; access</h2>
+        <p>In live mode, Gavlee verifies email addresses, hashes passwords with scrypt and uses HTTP-only cookies for sessions. Express checks staff permissions before serving the manager dashboard.</p>
+        <p>Demo mode lets visitors switch roles without entering credentials.</p>
       </section>
-      <section class="inventor-recruiters">
-        <h2>What I bring to a team</h2>
-        <ul>
-          <li><i class="fa-solid fa-code" aria-hidden="true"></i> Full-stack development</li>
-          <li><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Problem solving</li>
-          <li><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Product ownership</li>
-        </ul>
-        <p>I follow a feature from the first screen through the API to the database, including what happens when something goes wrong.</p>
+      <section>
+        <h2>Milk subscriptions</h2>
+        <p>Customers choose a quantity, start date and delivery schedule. They can pause their subscription without losing those settings.</p>
+        <p>When scheduling is enabled, a morning job creates orders for deliveries due that day. A separate job settles monthly cashback.</p>
+      </section>
+      <section>
+        <h2>Inventory &amp; payments</h2>
+        <p>Managers track stock by batch and best-before date. Checkout reserves stock while payment is pending and releases it when the reservation expires.</p>
+        <p>Gavlee verifies Razorpay webhook signatures and checks pending payments against the provider’s records.</p>
+      </section>
+      <section>
+        <h2>Product search</h2>
+        <p>A trie indexes product names by prefix. As customers type, the search API follows the matching letters to suggest products without scanning the entire catalog.</p>
+      </section>
+      <section>
+        <h2>Support tickets</h2>
+        <p>Customers can ask a general question or attach an order reference and a photo. MongoDB stores the ticket on the customer’s account so the manager can resolve it and the customer can check its status.</p>
       </section>
     </div>
     <div class="inventor-bottom">

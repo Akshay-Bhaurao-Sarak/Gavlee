@@ -38,7 +38,7 @@ function subscriptionPrice(product) {
 }
 
 async function quote() {
-    const product = await Listing.findOne({ title: "COW MILK" }).sort({ _id: 1 }).lean();
+    const product = await Listing.findOne({ title: "COW MILK", hidden: { $ne: true } }).sort({ _id: 1 }).lean();
     const price = subscriptionPrice(product);
     return price && { id: String(product._id), ...price };
 }
@@ -164,4 +164,19 @@ function startScheduler() {
     return { destroy: () => Promise.all([morning.destroy(), cashback.destroy()]) };
 }
 
-module.exports = { runMorning, settleCashback, startScheduler, quote, validDay, due };
+async function retryFailed(id, now = new Date()) {
+    const [day, hour] = clock.format(now).split(" ");
+    if (+hour < 5 || +hour >= 8) return false;
+    const result = await mongoose.connection.transaction(async session => {
+        const member = await Account.findOne({ _id: id, "milkRun.day": day, "milkRun.status": { $in: ["retry", "failed"] } }).session(session);
+        if (!due(member?.milk, day)) return null;
+        member.milkRun.status = "retry";
+        member.milkRun.nextAttempt = now;
+        await member.save({ session });
+        return { product: await deliver(id, day, now, session) };
+    });
+    if (result?.product) await catalog.stockChanged(result.product);
+    return Boolean(result);
+}
+
+module.exports = { retryFailed, runMorning, settleCashback, startScheduler, quote, validDay, due };

@@ -12,6 +12,17 @@ test("Health responses have security headers and repeated auth requests are limi
     const health = await fetch(base + "/health");
     assert.equal(health.headers.get("x-content-type-options"), "nosniff");
     assert.equal(health.headers.has("x-powered-by"), false);
+    const saved = process.env.METRICS_TOKEN;
+    t.after(() => {
+        if (saved === undefined) delete process.env.METRICS_TOKEN;
+        else process.env.METRICS_TOKEN = saved;
+    });
+    delete process.env.METRICS_TOKEN;
+    assert.equal((await fetch(base + "/metrics")).status, 404);
+    process.env.METRICS_TOKEN = "x".repeat(32);
+    assert.equal((await fetch(base + "/metrics")).status, 403);
+    const metrics = await fetch(base + "/metrics", { headers: { Authorization: "Bearer " + process.env.METRICS_TOKEN } });
+    assert.match(await metrics.text(), /gavlee_http_duration_seconds_count\{group="other"\} 1/);
     // Malformed JSON stops at the parser without opening a database connection.
     for (let i = 0; i < 16; i++) {
         const response = await fetch(base + "/account/login", {

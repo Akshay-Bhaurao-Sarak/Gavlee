@@ -3,9 +3,11 @@
 
 Gavlee is a dairy-commerce application for browsing products, managing inventory, and placing delivery or pickup orders. The production site is [gavlee-production.up.railway.app](https://gavlee-production.up.railway.app).
 
+[Architecture, operational guidance and load test results](docs/engineering.md) · [Core HTTP API](docs/openapi.json)
+
 ## Recruiter demo
 
-Run `npm start` or `npm run dev` with MongoDB available. Demo mode is the default for all startup methods, including `nodemon app.js`, `node app.js` and hosted imports. Choose Customer or Store Manager in the top-right corner, then press Click to Start to play the introduction. When the video ends, click Log In on the selected profile’s page. Both demo roles land on Home, where the profile toggle sits inside the navbar to the left of the separate profile menu. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. The disabled email and password fields illustrate the design. Log In submits only the selected role. Customer signup accepts a sample name and service address. Demo mode never checks a password or code. The earlier browser simulation is preserved in [the inactive example](demo-auth-example.md). Live authentication remains in `routes/account.js` behind `AUTH_MODE=live`.
+Run `npm start` or `npm run dev` with MongoDB available. Demo mode is the default for all startup methods, including `nodemon app.js`, `node app.js` and hosted imports. Choose Customer or Store Manager in the top-right corner, then press Click to Start to play the introduction. When the video ends, click Sign In on the selected profile’s page. Both demo roles land on Home, where the profile toggle sits inside the navbar to the left of the separate profile menu. Visitors can still browse as guests. Switching roles preserves the customer profile until logout. The disabled email and password fields illustrate the design. Log In submits only the selected role. Customer signup accepts a sample name and service address. Demo mode never checks a password or code. The earlier browser simulation is preserved in [the inactive example](demo-auth-example.md). Live authentication remains in `routes/account.js` behind `AUTH_MODE=live`.
 
 Quick customer access starts with PCMC, Pune. Signup sets the service address as the checkout default. Choose Use another address for a single delivery without changing the default.
 
@@ -77,11 +79,13 @@ New accounts are customers. To enable the Store Dashboard, a database administra
 
 Set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS or 465 for implicit TLS), `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` in the local .env file and in the deployment environment. Use your provider's SMTP credentials and an authorized sender. Keep secrets out of Git. Restart the server after changes. Registration and login require working SMTP.
 
-After entering credentials, enter the emailed six-digit code in the same browser within ten minutes. Each code allows five guesses. Restart the original form after one minute to request a replacement. The previous code then expires. Signup creates the customer account only after verification. Customers land on My Orders and staff and admins land on Home. The protected staff dashboard remains available at `/account/staff`.
+After entering credentials, enter the emailed six-digit code in the same browser within ten minutes. Each code allows five guesses. Use Resend code after one minute to request a replacement. The previous code then expires. Signup creates the customer account only after verification. Customers land on My Orders and staff and admins land on Home. The protected staff dashboard remains available at `/account/staff`.
 
 ## Morning milk subscriptions
 
 Run the web service continuously with Node 22.13+ (22.x) or 24+ and a MongoDB replica set or sharded cluster. The scheduler starts with the application. Standalone MongoDB keeps manual schedules available and disables automated billing. Set `MILK_SCHEDULER=off` to disable it on a particular service, including development instances sharing a production database.
+
+The startup log reports the MongoDB setting source and whether transactions are supported, without logging the connection string. `MONGODB_URI` takes precedence over `MONGODB_PASSWORD`. The `/ready` response includes `transactionSupport`, `milkSchedulerEnabled` and `milkSchedulerDisabledReason` for deployment checks.
 
 Existing plans remain manual. Customers opt in under Milk Subscriptions and authorize a maximum price per litre for the selected `COW MILK` listing. One inventory unit equals one litre. Automatic subscriptions receive 3.5% off the regular catalog price per litre, rounded to the nearest paise. Delivery is included and the plan adds no other fees. Quantities range from 0.5 to 20 litres. A price increase above the approved rate requires a fresh approval. Set stock in the correct environment and fund the prepaid balance through your existing administrative process. The app has no wallet top-up integration. Payment reminders cannot be charged.
 
@@ -124,9 +128,9 @@ Checkout and milk subscriptions use a min-heap over the current product batches 
 
 Staff can enter available units on the Add Product and Edit Product pages. Counts are shared by flavours, pickup and delivery. Regular checkout uses whole units. Milk plans can reserve half litres. Missing counts default to zero. Set counts separately in each environment. Local catalog sync excludes stock and reservation markers so test inventory cannot overwrite Atlas counts.
 
-Checkout groups cart lines by product and uses a guarded MongoDB decrement for each listing. If a product runs short, the server returns HTTP 409 and restores earlier deductions using the pending order ID. Staff edits check the previous count to avoid overwriting concurrent sales.
+Checkout groups cart lines by product and uses a guarded MongoDB decrement for each listing. If a product runs short, the server returns HTTP 409. Replica sets and sharded deployments abort the transaction. Standalone deployments restore earlier deductions using the pending order ID. Staff edits check the previous count to avoid overwriting concurrent sales.
 
-Stock is reserved before opening Razorpay. A definite setup rejection releases it. A pending, abandoned or uncertain payment keeps its allocation until reconciled. Check the provider receipt and rule out a later capture before releasing any such inventory. On standalone MongoDB a process crash can interrupt multi-product rollback. Inspect pending orders and matching listing `stockHolds` IDs before correcting counts. Each guard is atomic per product.
+Stock is reserved before opening Razorpay. A definite setup rejection releases it. On replica sets, the reconciliation worker can release new abandoned reservations after 30 minutes following a provider check. Uncertain payments stay allocated. See the [expiry and late payment rules](docs/engineering.md#purchase-lifecycle). Check the provider receipt and rule out a later capture before releasing any such inventory. On standalone MongoDB a process crash can interrupt multi-product rollback. Inspect pending orders and matching listing `stockHolds` IDs before correcting counts. Each guard is atomic per product.
 
 ## Razorpay payment confirmation
 
@@ -161,3 +165,19 @@ Zod checks request shapes on POST and PUT endpoints. Account forms use a shared 
 Checkout uses Node fetch to create Razorpay orders and retrieve payments directly. No SDK is required for these calls.
 
 Run `npm run lint` before submitting changes. Use `npm run format` to rewrite server and test files with Prettier. Run `npm audit` to review dependency advisories.
+
+### Inventor portrait
+
+The optional INVENTOR_PHOTO_BASE64 variable contains a small JPEG encoded as raw Base64 (up to 65,536 characters). Without it, /inventor uses the private local display.jpg if available, then falls back to initials. Anyone viewing the page can copy the display image. Keep the original offline and out of public/.
+
+For local development, put the variable in the ignored .env file. On macOS, copy just the display value with `base64 -i private-portrait/display.jpg | tr -d '\n' | pbcopy`. In Railway, open the web service's Variables tab, add INVENTOR_PHOTO_BASE64, paste the value and deploy the changes. Other hosts can supply the same runtime variable. Keep the value out of Git and build files.
+
+### Manager and employee workspaces
+
+Open the manager avatar for profile, staff, shifts, payroll, settings and activity. The manager logo opens the store dashboard. One live database represents one store. The branch ID is a label shared by its managers. Each demo manager starts with a Pune branch, twelve employees and current and previous month records. The five initial customer tickets are shared. Resolving them persists across restarts. Use Reset PIN on an employee to issue their first private credential. The manager name, phone, photo and duty status are read-only in the app. Use fictitious data in demo mode. Offline preview cannot save changes.
+
+For live employee documents and payout instructions, generate a 32-byte key with `openssl rand -hex 32` and set STAFF_DATA_KEY in the runtime environment. Keep a secure backup outside Git and use the same key on all instances. Changing or losing the key prevents reading existing encrypted records. Only masked ID or licence images in JPEG/PNG up to 1 MB are supported. Names, contacts, pay rates and attendance remain ordinary database fields. Restrict database and backup access.
+
+Staff sign in at /team using the generated login and one-time displayed PIN. Use a separate browser profile or sign the manager out before handing over a shared device. PIN resets and deactivation end employee sessions. Permissions apply to the employee’s own schedule, leave, paid slips and store notices. They never grant manager or POS authority.
+
+Use IST dates. Assign one shift or weekly off per employee per day. Review uncovered shifts, enter overtime in minutes, and enter deliveries manually. Monthly salary uses the full base rate even in a partial month. Enter leave or lateness adjustments manually. Rate edits affect unpaid months. Review staff credit and bonus entries before payment. Recording an external payment locks that employee’s month, including attendance. No bank transfers are initiated. The activity view shows the most recent 150 entries and payout history shows the last 100 payments.

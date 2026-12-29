@@ -48,7 +48,7 @@ module.exports = {
     product: validate(z.object({ listing })),
     stock: validate(z.object({ stock: number, previous: number })),
     batch: validate(z.object({
-        action: z.string().optional(), batch: id.optional(), units: number.optional(),
+        discountPercent: number.optional(), action: z.string().optional(), batch: id.optional(), units: number.optional(),
         code: z.string().optional(), expiry: z.string().optional(),
     })),
 };

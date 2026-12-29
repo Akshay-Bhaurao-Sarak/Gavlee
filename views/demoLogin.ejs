@@ -12,18 +12,18 @@
   <main>
     <img src="/logo.png" alt="Gavlee">
     <h1><%= title %></h1>
-    <p class="note"><strong>Final-year project demo</strong>
+    <p class="note">
       <% if (signup) { %>Enter a sample name and service address. Email, password and verification are turned off.
-      <% } else { %>Click Log In to continue. Email and password are for display only.<% } %>
+      <% } else { %>Full authentication (password hashing, session management, and protected routes) is implemented on the backend. To save you time during evaluation, credential checks are bypassed on this live preview—simply click <strong>Sign In</strong> to explore the dashboard.<% } %>
     </p>
     <form id="access" method="post" action="/account/<%= signup ? 'signup' : 'login' %>" autocomplete="off">
       <input type="hidden" name="role" value="<%= role %>">
       <% if (signup) { %>
         <input type="hidden" name="visitor" value="<%= visitor %>">
-        <label>Full name<input name="name" placeholder="Your demo name" maxlength="70" required></label>
+        <label>Full name<input name="name" placeholder="Your full name" maxlength="70" required></label>
       <% } %>
-      <label>Email<input type="email" placeholder="Optional in demo" disabled></label>
-      <label>Password<input type="password" placeholder="Optional in demo" disabled></label>
+      <label>Email<input type="email" placeholder="Not required" disabled></label>
+      <label>Password<input type="password" placeholder="Not required" disabled></label>
       <% if (signup) { %>
         <fieldset>
           <legend>Service address</legend>
@@ -32,7 +32,7 @@
           <small>We'll select this address by default at checkout.</small>
         </fieldset>
       <% } %>
-      <button type="submit"><%= signup ? "Create Account" : "Log In" %></button>
+      <button type="submit"><%= signup ? "Create Account" : "Sign In" %></button>
     </form>
     <nav>
       <% if (signup) { %><a href="/account/login?role=customer">Log In</a>

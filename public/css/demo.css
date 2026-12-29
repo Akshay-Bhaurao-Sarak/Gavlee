@@ -1,13 +1,3 @@
-/* Keep the switch outside the avatar's menu and its click target. */
-.custom-navbar .demo-login {
-    margin: 0 0 0 auto;
-    flex-shrink: 0;
-}
-.custom-navbar .demo-login + .navbar-actions {
-    margin-left: 1rem;
-    padding-left: 1rem;
-    border-left: 1px solid #d7b56e55;
-}
 .demo-roles { display: flex; align-items: center; border: 1px solid #d7b56e66; background: #28322d; padding: 3px; border-radius: 30px; gap: 0; }
 .demo-roles label { position: relative; margin: 0; cursor: pointer; }
 .demo-roles input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
@@ -24,21 +14,31 @@
 .demo-roles input:checked + span { background: #f5f1e6; color: #143b27; }
 .demo-login button { cursor: pointer; background: #e8bf58; color: #171508; }
 .demo-roles input:focus-visible + span { outline: 2px solid #e8bf58; outline-offset: 2px; }
-@media (max-width: 991px) {
-    .demo-roles span { padding: 9px 8px; font-size: 12px; }
-    .custom-navbar .demo-login + .navbar-actions { margin-left: 10px; padding-left: 10px; }
+
+.custom-navbar .demo-login { margin: 0 0 0 auto; flex: none; }
+.custom-navbar .demo-login + .navbar-actions { margin-left: .75rem; padding-left: .75rem; border-left: 1px solid #d7b56e55; }
+@media (max-width: 1100px) {
+    .custom-navbar .demo-roles span { font-size: .78rem; padding: .55rem .5rem; }
+    .custom-navbar .navbar-collapse { min-width: 0; }
+    .custom-navbar .navbar-nav { overflow-x: auto; white-space: nowrap; }
 }
-@media (max-width: 480px) {
-    .custom-navbar:has(.demo-login) > .container-fluid { padding-inline: 6px; }
-    .custom-navbar:has(.demo-login) .navbar-brand { margin-right: 3px; }
-    .custom-navbar:has(.demo-login) .navbar-toggler { margin-left: 4px; padding: 5px; font-size: 1rem; }
-    .custom-navbar .demo-login + .navbar-actions { gap: 4px; margin-left: 7px; padding-left: 7px; }
-    .demo-login + .navbar-actions .navbar-cart-btn { width: 30px; }
-    .demo-roles span { padding-inline: 6px; font-size: 11px; }
+@media (max-width: 575px) {
+    .custom-navbar:has(.demo-login) .navbar-brand { margin-right: 0; }
+    .custom-navbar:has(.demo-login) .navbar-brand img { height: 32px; }
+    .custom-navbar .demo-login + .navbar-actions { gap: .25rem; margin-left: .35rem; padding-left: .35rem; }
+    .custom-navbar:has(.demo-login) .navbar-toggler { margin-left: .25rem; padding: .2rem; }
+    .demo-login + .navbar-actions .navbar-cart-btn { width: 28px; }
+    .custom-navbar .demo-roles span { font-size: .71rem; padding: .5rem .35rem; }
 }
-@media (max-width: 374px) {
-    .custom-navbar:has(.demo-login) .navbar-brand img { height: 30px; }
-    .custom-navbar:has(.demo-login) .navbar-toggler { padding-inline: 2px; }
-    .demo-login + .navbar-actions summary img { width: 30px; height: 30px; }
-    .demo-roles span { padding-inline: 4px; font-size: 10px; }
+@media (max-width: 410px) {
+    .custom-navbar:has(.demo-login) .navbar-brand { display: none; }
+    .custom-navbar .demo-login { margin-left: 0; }
+}
+.custom-navbar .demo-login { position:relative; z-index:1; flex-shrink:0; }
+.custom-navbar:has(.demo-login) .navbar-collapse { min-width:0; }
+.custom-navbar:has(.demo-login) .navbar-nav { overflow-x:auto; white-space:nowrap; }
+@media(max-width:380px){
+  .custom-navbar:has(.demo-login) .container-fluid {flex-wrap:wrap}
+  .custom-navbar .demo-login {order:3;flex:1 0 100%;margin-top:.4rem}
+  .custom-navbar .demo-roles {width:fit-content;margin:auto}
 }
