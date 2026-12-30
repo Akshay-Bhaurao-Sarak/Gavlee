@@ -2,9 +2,9 @@
 <body class="team-portal"><main class="workdesk">
 <p class="home-kicker">GAVLEE · STAFF PORTAL</p>
 <% if(!person){ %>
-<section><h1>Staff sign-in</h1><% if(error){ %><p role="alert">Check your login and PIN.</p><% } %>
+<section><h1>Staff sign-in</h1><% if(error){ %><p role="alert">Check your name and PIN. If another employee shares your name, use your staff ID.</p><% } %>
 <form method="post" action="/team/login">
-<label>Staff login<input name="login" autocomplete="username" required maxlength="12"></label>
+<label>Full name or staff ID<input name="login" autocomplete="username" required maxlength="160"></label>
 <label>PIN<input name="pin" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{8}" required></label>
 <button>Sign in</button></form></section>
 <% }else{ %>

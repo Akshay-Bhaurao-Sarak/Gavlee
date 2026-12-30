@@ -7,7 +7,6 @@
    const method = {cod:"COD", "pay-at-store":"Pay at store", online:"Online", wallet:"Wallet"};
 %>
 <% if (selected) { %>
-  <a href="/account/staff?view=payments">← All payments</a>
   <h2 class="mt-4"><%= selected.customer.name %> · <%= selected.reference %></h2>
   <p><%= selected.customer.phone || selected.customer.email || "No contact recorded" %> · <%= selected.account ? "Customer history" : "Guest order" %></p>
 <% } %>

@@ -57,7 +57,7 @@ test("Signed capture receipts and checkout confirmation", async t => {
         if (url === "https://api.razorpay.com/v1/orders") {
             providerCalls++;
             const request = JSON.parse(options.body);
-            assert.equal(request.amount, 11800);
+            assert.equal(request.amount, 10500);
             assert.equal(request.currency, "INR");
             if (providerCalls === 3) return Response.json({ error: "Rejected" }, { status: 400 });
             if (providerCalls === 4) return Response.json({ ...request, id: "order_wrong", amount: 1 });
@@ -129,7 +129,7 @@ test("Signed capture receipts and checkout confirmation", async t => {
     assert.equal(created.razorpayOrderId, "order_checkout");
     assert.deepEqual(await (await checkout()).json(), created);
     assert.equal((await checkout({ ...cart, paymentMethod: "pay-at-store" })).status, 409);
-    assert.equal(await send(payload({ ...payment("checkout"), amount: 11800 }), "evt_checkout"), 200);
+    assert.equal(await send(payload({ ...payment("checkout"), amount: 10500 }), "evt_checkout"), 200);
     const paid = await (await checkout()).json();
     assert.equal(paid.reference, created.reference);
     assert.equal(paid.online, undefined);
@@ -241,15 +241,15 @@ test("Signed capture receipts and checkout confirmation", async t => {
 
     await t.test("GST rounds once on the combined products subtotal", async () => {
         const products = await Listing.create(["Milk", "Butter"].map(title => ({
-            title, price: "50.03", stock: 1, storePickup: true,
+            title, price: "50.06", stock: 1, storePickup: true,
         })));
         const items = products.map(product => ({ id: product.id, quantity: 1, fulfillment: "pickup" }));
         const response = await checkout({ ...offline, items }, crypto.randomUUID());
         const result = await response.json();
-        // Each line separately rounds to ₹9.01. The combined tax is ₹18.01.
-        assert.equal(result.total, 118.07);
+        // Each line separately rounds to ₹2.50. The combined tax is ₹5.01.
+        assert.equal(result.total, 105.13);
         const order = await Order.findOne({ reference: result.reference });
-        assert.equal(order.gst, 18.01);
+        assert.equal(order.gst, 5.01);
         assert.equal(order.shipping, 0);
     });
 
@@ -260,7 +260,7 @@ test("Signed capture receipts and checkout confirmation", async t => {
         const body = { ...offline, items: [{ ...cart.items[0], id: product.id, quantity: 3 }] };
         const token = crypto.randomUUID();
         const first = await (await checkout(body,token)).json();
-        assert.equal(first.total,330.40);
+        assert.equal(first.total,294);
         assert.equal(first.discountPaise,2000);
         assert.deepEqual(await (await checkout(body,token)).json(),first);
         assert.equal(await stock(product),0);

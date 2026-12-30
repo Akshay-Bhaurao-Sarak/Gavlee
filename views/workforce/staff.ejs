@@ -11,6 +11,21 @@
 <% }else if(tab===1||person){ %>
 <% const p=person||{}; %>
 <section class="staff-editor"><% if(!person){ %><h2>New employee</h2><% } %>
+<% if(person){ %>
+<form class="employee-photo" enctype="multipart/form-data" method="post" action="/manage/staff/<%= p.id %>/photo">
+  <label title="Choose profile photo">
+    <% if(p.photoType){ %>
+      <img src="/manage/staff/<%= p.id %>/photo" alt="Profile photo of <%= p.name %>" width="104" height="104">
+    <% }else{ %>
+      <span role="img" aria-label="Initials of <%= p.name %>"><%= p.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase() %></span>
+    <% } %>
+    <i aria-hidden="true">✎</i>
+    <input type="file" name="photo" accept="image/jpeg,image/png" aria-label="Upload employee photo" required>
+  </label>
+  <button hidden>Save photo</button>
+</form>
+<script defer src="/js/employee-photo.js"></script>
+<% } %>
 <form method="post" class="work-fields">
 <% if(person){ %><input type="hidden" name="employee" value="<%= p.id %>"><% } %>
 <label>Full name<input name="name" required maxlength="160" value="<%= p.name %>"></label>
@@ -29,10 +44,18 @@
 <% if(!secure&&!demo){ %><p>Configure STAFF_DATA_KEY to enable encrypted documents and payout details.</p><% } %>
 </section>
 <% if(person){ %>
-<section><h2>Staff access</h2><p>Login · <code><%= p.login %></code> · <%= p.active?'Active':'Inactive' %></p>
-<form method="post" class="work-row"><input name="employee" type="hidden" value="<%= p.id %>">
-<button name="action" value="access"><%= p.active?'Deactivate':'Reactivate' %></button>
-<% if(p.active){ %><button name="action" value="pin">Reset PIN & end session</button><% } %></form></section>
+<section class="staff-access">
+  <header><h2>Staff access</h2><span class="access-light <%= p.active ? 'active' : 'inactive' %>"><%= p.active ? 'Active' : 'Deactivated' %></span></header>
+  <label>Login<input readonly value="<%= p.name %>"></label>
+  <small>Staff ID · <%= p.login %></small>
+  <label>Password (PIN)<input readonly placeholder="••••••••" autocomplete="off"></label>
+  <small>Reset the PIN to generate a new one. It will be shown once.</small>
+  <form method="post" class="work-row">
+    <input name="employee" type="hidden" value="<%= p.id %>">
+    <button name="action" value="access"><%= p.active?'Deactivate':'Activate' %></button>
+    <button name="action" value="pin" <%= p.active?'':'disabled' %>>Reset PIN &amp; end session</button>
+  </form>
+</section>
 <% if(secure){ %>
 <section><h2>Private records</h2>
 <% if(hasPayout){ %><a href="/manage/staff/<%= p.id %>/payout" target="_blank" rel="noopener">View payout details</a><% } %>

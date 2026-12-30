@@ -31,8 +31,12 @@
             const checkout = new window.Razorpay({
                 ...order, name: "Gavlee", description: "Wallet top-up", theme: { color: "#226343" },
                 config: { display: {
-                    blocks: { selected: { name: form.elements.kind.value, instruments: [{ method }] } },
-                    sequence: ["block.selected"], preferences: { show_default_blocks: false },
+                    blocks: {
+                        upi: { name: "UPI", instruments: [{ method: "upi" }] },
+                        card: { name: "Card", instruments: [{ method: "card" }] },
+                    },
+                    sequence: method === "upi" ? ["block.upi", "block.card"] : ["block.card", "block.upi"],
+                    preferences: { show_default_blocks: false },
                 } },
                 modal: { ondismiss: () => { button.disabled = false; } },
                 handler: async payment => {

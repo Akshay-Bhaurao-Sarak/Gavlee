@@ -1474,6 +1474,14 @@ span.inventor-portrait {
     gap: 1.2rem;
     padding: 2.4rem 6%;
 }
+.inventor-about { grid-column: 1 / -1; }
+@media (min-width: 768px) {
+    .inventor-details section:last-child:nth-child(even) {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: calc(50% - .6rem);
+    }
+}
 .inventor-details section {
     border: var(--line);
     border-radius: 1rem;

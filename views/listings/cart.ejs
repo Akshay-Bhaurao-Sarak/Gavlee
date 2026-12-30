@@ -74,9 +74,9 @@
       </fieldset>
       <div class="cart-summary">
         <div class="cart-breakdown-row"><span>Items total</span><strong>₹<span id="itemsTotal">0</span></strong></div>
-        <div class="cart-breakdown-row"><span>GST (18%)</span><strong>₹<span id="gstTotal">0</span></strong></div>
+        <div class="cart-breakdown-row"><span>GST (<%= gstPercent %>%)</span><strong>₹<span id="gstTotal">0</span></strong></div>
         <div class="cart-breakdown-row" id="shippingRow"><span>Shipping</span><strong>₹<span id="shippingTotal"><%= deliveryFee %></span></strong></div>
-        <div class="cart-total-row"><span class="cart-total-label">Total <small>(Inclusive of 18% GST)</small></span><strong>₹<span id="cartTotal">0</span></strong></div>
+        <div class="cart-total-row"><span class="cart-total-label">Total <small>(Inclusive of <%= gstPercent %>% GST)</small></span><strong>₹<span id="cartTotal">0</span></strong></div>
       </div>
       <p id="catalogStatus" role="status" hidden></p>
       <p class="checkout-error" id="checkoutError" role="alert" hidden></p>
@@ -261,7 +261,7 @@
       const hasDelivery = fulfillment() === "delivery";
       const shipping = hasDelivery ? deliveryFee : 0;
       itemsTotal = Math.round(itemsTotal * 100) / 100;
-      const gstTotal = Math.round(Math.round(itemsTotal * 100) * 18 / 100) / 100;
+      const gstTotal = Math.round(Math.round(itemsTotal * 100) * <%= gstPercent %> / 100) / 100;
       document.getElementById("itemsTotal").textContent = rupees(itemsTotal);
       document.getElementById("gstTotal").textContent = rupees(gstTotal);
       document.getElementById("shippingTotal").textContent = rupees(shipping);

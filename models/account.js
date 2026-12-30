@@ -35,7 +35,7 @@ const schema = new mongoose.Schema({
     demoMilkInitialized: Boolean,
     walletPayments: [{ _id: false, orderId: String, amount: Number, paymentId: String, creditedAt: Date }],
     reports: [{
-        replies: [{ text: String, sent: Date }],
+        replies: [{ author: { type: String, enum: ["manager", "customer"], default: "manager" }, text: String, sent: Date }],
         evidence: Boolean, reference: String, resolution: String, issue: String, details: String, created: Date, resolved: Boolean }],
 }, { timestamps: true, optimisticConcurrency: true });
 

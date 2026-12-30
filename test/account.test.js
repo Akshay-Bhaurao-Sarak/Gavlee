@@ -90,7 +90,7 @@ test("Guest, customer and staff account flows", async t => {
     await visit("/listings/new", null, 403);
     const savedCart = await visit('/cart');
     assert.match(savedCart, /Test street, Pune/);
-    assert.match(savedCart, /Delivery address[^]*Change address[^]*One-time delivery[^]*Fulfillment options[^]*Payment method[^]*Items total[^]*Inclusive of 18% GST/);
+    assert.match(savedCart, /Delivery address[^]*Change address[^]*One-time delivery[^]*Fulfillment options[^]*Payment method[^]*Items total[^]*Inclusive of 5% GST/);
     assert.doesNotMatch(savedCart, /cart-item-fulfillment|Products total|gstPaise/);
     await visit('/account/staff', null, 403);
     await visit('/account/staff/alerts', null, 403);
@@ -141,7 +141,7 @@ test("Guest, customer and staff account flows", async t => {
     general.set('issue', 'General enquiry');
     general.set('details', 'Can I change my pickup time?');
     await visit('/account/support', general, 303);
-    assert.ok((await visit('/account/support')).includes('Can I change my pickup time?'));
+    assert.ok((await visit('/account/support?view=tickets')).includes('Can I change my pickup time?'));
     const photoForm = new FormData();
     photoForm.append('issue', 'Spoiled milk');
     photoForm.append('details', 'Test report');
@@ -160,6 +160,8 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/profile/photo', photoForm, 303);
     const evidencePath = '/account/support/' + owner.reports.at(-1).id + '/evidence';
     await visit(evidencePath);
+    assert.ok((await visit('/account/support?view=tickets')).includes(evidencePath));
+    await visit('/account/support/reply', {report: owner.reports.at(-1).id, reply: 'Before manager response'}, 409);
     assert.match(await visit('/account/wallet'), /1234/);
     assert.match(await visit('/account/milk'), /Vacation mode/);
     await visit('/account/profile', {name: 'Customer', current: password, password: password+'new'}, 303);
@@ -226,6 +228,8 @@ test("Guest, customer and staff account flows", async t => {
     assert.ok((await visit('/account/staff?view=support')).includes(avatarPath));
     await visit(avatarPath);
     await visit(evidencePath);
+    assert.ok((await visit('/account/support?view=tickets')).includes(evidencePath));
+    await visit('/account/support/reply', {report: owner.reports.at(-1).id, reply: 'Before manager response'}, 409);
     const log = await visit('/account/staff?view=milk');
     assert.match(log, /Holidays/);
     assert.doesNotMatch(log, /Morning milk ·/);

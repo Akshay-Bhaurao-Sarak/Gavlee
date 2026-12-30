@@ -15,6 +15,8 @@ const { createCheckout, releaseStock, commitStock, StockError } = require("./uti
 const catalog = require("./utils/catalog");
 app.locals.availableStock = catalog.available;
 const DELIVERY_FEE = 80;
+const { taxPaise, gstPercent } = require("./utils/discounts");
+app.locals.gstPercent = gstPercent;
 const razorpay = require("./routes/razorpay");
 
 let mongoConnection;
@@ -136,6 +138,7 @@ app.locals.staffLinks = {
     inventory: "Inventory & Batches", payments: "Payments & Refunds", support: "Support Tickets",
 };
 app.locals.deliveryFee = DELIVERY_FEE;
+app.locals.storeLocation = { name: "Gavlee Store", area: "Shivajinagar", city: "Pune" };
 app.locals.mapsBrowserKey = process.env.GOOGLE_MAPS_BROWSER_KEY?.trim() || "";
 app.locals.mapsMapId = process.env.GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID";
 app.set("view engine", "ejs");
@@ -373,7 +376,7 @@ app.post("/orders", validate.order, async (req, res, next) => {
             orderItems.push({ listing: listing._id, title: listing.title, image: listing.image, flavour, quantity, unitPrice, fulfillment: itemFulfillment });
         }
         subtotal = Math.round(subtotal * 100) / 100;
-        const gst = Math.round(Math.round(subtotal * 100) * 18 / 100) / 100;
+        const gst = taxPaise(Math.round(subtotal * 100)) / 100;
         // Any delivery item means the order needs an address and one delivery fee.
         const hasDelivery = orderItems.some(item => item.fulfillment === "delivery");
         const hasPickup = orderItems.some(item => item.fulfillment === "pickup");
@@ -661,7 +664,17 @@ app.use((error, req, res, next) => {
     if (error.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON." });
     if (error instanceof StockError) return res.status(409).json({ error: error.message });
     if (error instanceof LocationError) return res.status(error.status).json({ error: error.message });
-    next(error);
+    const code = error.statusCode ?? error.status;
+    const status = Number.isInteger(code) && code >= 400 && code < 500 ? code : 500;
+    if (status === 500) console.error("Unexpected request error", req.method, req.route?.path, error.name);
+    const message = status === 500 ? "Something went wrong. Please try again later." : "The request could not be processed.";
+    res.status(status).set("Cache-Control", "no-store").vary("Accept");
+    if (req.path.startsWith("/api/") || req.is("application/json") || req.accepts(["json", "html"]) !== "html")
+        return res.json({ error: message });
+    // Keep this independent of EJS and the database so rendering failures are safe too.
+    return res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1"><title>Gavlee | ${status}</title></head>
+        <body><main><h1>Gavlee</h1><p>${message}</p><a href="/home">Return home</a></main></body></html>`);
 });
 
 async function startServer() {

@@ -14,6 +14,8 @@ const employee = new Schema(
     overtime: Number,
     active: { type: Boolean, default: true },
     login: { type: String, unique: true },
+    photo: { type: Buffer, select: false },
+    photoType: String,
     pin: { type: String, select: false },
     session: { type: String, select: false, index: true },
     expires: Date,

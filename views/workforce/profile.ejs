@@ -12,9 +12,9 @@
   <dl>
     <div><dt>Phone</dt><dd><%= member.phone || "Not assigned" %></dd></div>
     <% if (!demo) { %><div><dt>Email</dt><dd><%= member.email %></dd></div><% } %>
-    <div><dt>Store</dt><dd><%= config.name || "Gavlee Dairy" %></dd></div>
+    <div><dt>Store</dt><dd><%= storeLocation.name %></dd></div>
     <div><dt>Branch ID</dt><dd><%= config.branch || "Not assigned" %></dd></div>
-    <% if(config.address){ %><div><dt>Location</dt><dd><%= config.address %></dd></div><% } %>
+    <div><dt>Location</dt><dd><%= storeLocation.name %>, <%= storeLocation.area %>, <%= storeLocation.city %></dd></div>
     <% if(member.dutyAt){ %><div><dt>Status since</dt><dd><%= stamp(member.dutyAt) %> IST</dd></div><% } %>
   </dl>
   <% if(!preview){ %>

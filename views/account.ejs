@@ -1,7 +1,7 @@
 <% layout("/layouts/boilerplate") %>
-<main class="account-page<%= page === 'staff' && section ? ' store-workspace' : '' %>">
-  <% if (page === "staff" && ops && ((section === "milk" && detail) || (section === "support" && (closed || detail)))) { %>
-    <a class="store-back" href="/account/staff?view=<%= section %>" aria-label="<%= section === 'milk' ? 'Back to subscriptions' : 'Back to open tickets' %>">←</a>
+<main class="account-page<%= page === 'staff' && section ? ' store-workspace' : '' %><%= page === 'staff' && section === 'milk' ? ' milk-page' : '' %>">
+  <% if (page === "staff" && ops && ((["milk", "payments"].includes(section) && detail) || (section === "support" && (closed || detail)))) { %>
+    <a class="store-back" href="/account/staff?view=<%= section %>" aria-label="<%= section === 'milk' ? 'Back to subscriptions' : section === 'payments' ? 'Back to payments' : 'Back to open tickets' %>">←</a>
   <% } %>
   <p class="home-kicker">GAVLEE · <%= page === "staff" ? "STORE OPERATIONS" : "MY ACCOUNT" %></p>
   <h1><%= title %></h1>
@@ -113,16 +113,21 @@
         </section>
       <% } %>
     <% } if (!staff || show("inventory")) { %>
-      <% if (staff) { %><h2 id="queue">Orders Queue</h2><% } %>
+      <% if (staff) { %>
+        <h2 id="queue">Orders Queue (<%= orders.length %>)</h2>
+        <% if (orders.length) { %><p>Oldest orders appear first. Check the items, assign a rider for delivery and update the order status.</p><% } %>
+      <% } %>
     <% const samples = demo && page === "orders" && !member.isStaff;
-       if (!orders.length && !samples) { %><p class="account-panel">No orders yet.</p><% } %>
+       if (!orders.length && !samples) { %><p class="account-panel"><%= staff ? "No orders are waiting. New delivery and pickup orders will appear here." : "No orders yet." %></p><% } %>
     <% if (samples) { %>
       <article class="account-panel"><h2>Store pickup · Collected</h2><p>Sample order · Cow milk · 1 L · ₹70</p><strong>Gavlee Store, Phase 1, Hinjewadi, Pune 411057</strong></article>
       <article class="account-panel"><h2>Home delivery · Delivered</h2><p>Sample order · Cow milk · 1.5 L · ₹105</p><strong>Flat 402, Park Street, Wakad, Pune 411057</strong></article>
     <% } %>
     <% for (const order of orders) { %>
       <article class="account-panel" id="order-<%= order.id %>">
-        <h2><%= order.reference %> · <%= statusLabel(order.status, order) %></h2>
+        <% if (staff) { %>
+          <div class="queue-heading"><h2>Order <%= order.reference %></h2><span class="sheet-tag"><%= statusLabel(order.status, order) %></span></div>
+        <% } else { %><h2><%= order.reference %> · <%= statusLabel(order.status, order) %></h2><% } %>
         <p><%= order.createdAt.toLocaleDateString("en-IN") %> · <%= order.fulfillment %> · ₹<%= order.total %></p>
         <% if (order.discountPaise) { %><p>Batch discount before tax · ₹<%= (order.discountPaise / 100).toFixed(2) %></p><% } %>
         <% if (page === "track") { %><p>Delivering to <%= order.address %></p><% } %>
@@ -134,8 +139,9 @@
           <% for (const lot of order.allocations) { %>
             <p>Pick <%= lot.units %> × <%= order.items.find(i => i.listing.equals(lot.listing))?.title %> · Batch <strong><%= lot.code %></strong></p>
           <% } %>
-          <p><%= order.customer.name %> · <%= order.customer.phone %> <%= order.address %></p>
-          <form method="post">
+          <p><strong>Customer</strong> <%= order.customer.name %> <%= order.customer.phone %></p>
+          <% if (order.address) { %><p><strong>Deliver to</strong> <%= order.address %></p><% } %>
+          <form class="queue-actions" method="post">
             <input type="hidden" name="reference" value="<%= order.reference %>">
             <% if (order.fulfillment !== "pickup") { %>
               <label>Assigned rider<input name="rider" value="<%= order.rider || '' %>" maxlength="80" placeholder="Rider name"></label>
@@ -194,6 +200,10 @@
           <a href="/account/staff?view=support&amp;state=closed">Closed tickets <span aria-hidden="true">→</span></a>
         <% } %>
       </div>
+      <% if (section === "support" && !replying && !closed) { %>
+        <script defer src="/js/open-tickets.js"></script>
+      <% } %>
+      <div id="ticket-list">
       <% if (!customers.some(c => c.reports.some(matches))) { %><p>No <%= closed ? "closed" : "open" %> tickets.</p><% } %>
       <div class="<%= replying ? 'ticket-editor' : 'ticket-grid' %>">
       <% for (const customer of customers) { for (const report of customer.reports.filter(matches).reverse()) { %>
@@ -205,7 +215,7 @@
               <span class="ticket-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
             <% } %>
             <div><strong><%= customer.name %></strong><small><%= customer.phone || customer.email %></small></div>
-            <% if (!closed && report.replies.length) { %><span class="query-state">Open query</span><% } %>
+            <% if (!closed && report.replies.length) { %><span class="query-state"><%= report.replies.at(-1).author === "customer" ? "Customer replied" : "Open query" %></span><% } %>
           </header>
           <small>Raised <%= report.created?.toLocaleString("en-IN", {timeZone:"Asia/Kolkata"}) || "Date unavailable" %> IST</small>
           <h3><%= report.issue %></h3>
@@ -214,12 +224,14 @@
           <% if (report.evidence) { %><a href="/account/support/<%= report.id %>/evidence" target="_blank" rel="noopener"><img loading="lazy" class="ticket-photo" alt="View attached evidence" src="/account/support/<%= report.id %>/evidence"></a><% } else { %><small>No evidence attached</small><% } %>
           <input type="hidden" name="report" value="<%= report.id %>">
           <input type="hidden" name="reference" value="<%= report.reference %>">
-          <%- include("includes/ticketReplies", { report }) %>
+          <%- include("includes/ticketReplies", { report, customerName: customer.name }) %>
           <% if (replying) { %>
             <label>Reply to <%= customer.name %><textarea name="reply" placeholder="Write your reply…" rows="5" maxlength="1200" required></textarea></label>
             <button name="action" value="reply">Send</button>
           <% } else if (closed) { %>
-            <strong><%= report.resolution || "Resolved" %></strong>
+            <div class="ticket-closed-actions"><strong><%= report.resolution || "Resolved" %></strong>
+              <button name="action" value="reopen">Reopen ticket</button>
+            </div>
           <% } else { %>
           <% if (transactions && report.reference) { %>
             <p>For completed orders, choose one full-order remedy.</p>
@@ -228,9 +240,11 @@
           <% } %>
           <a class="reply-query" href="/account/staff?view=support&amp;detail=<%= report.id %>">Reply to query</a>
           <button name="action" value="resolve">Mark resolved</button>
+          <button class="invalid-ticket" name="action" value="invalid">Invalid</button>
           <% } %>
         </form>
       <% } } %>
+      </div>
       </div>
     <% } %>
   <% } else if (page === "profile") { %>
@@ -410,6 +424,11 @@
       <script defer src="/js/wallet.js"></script>
     </div>
   <% } else if (page === "support") { %>
+    <% if (!viewTickets) { %>
+    <div class="ticket-toolbar">
+      <h2>New ticket</h2>
+      <a href="/account/support?view=tickets">View tickets <span aria-hidden="true">→</span></a>
+    </div>
     <form method="post" enctype="multipart/form-data" class="account-panel">
       <label>Order reference (optional)<input name="reference" maxlength="100"></label>
       <label>Issue<select name="issue"><option>General enquiry</option><option>Missed delivery</option><option>Spoiled milk</option><option>Missing crate</option><option>Wrong item</option><option>Other</option></select></label>
@@ -418,21 +437,38 @@
       <% if (demo) { %><p>Use sample photos only. Anyone switching to Store Manager can see these tickets.</p><% } %>
       <button>Submit Ticket</button>
     </form>
-    <% if (member.reports.length) { %><h2>My tickets</h2><% } %>
-    <% for (const report of [...member.reports].reverse()) { %>
+    <% } else { %>
+    <a class="store-back" href="/account/support" aria-label="Back to Raise a Ticket">←</a>
+    <% if (!member.reports.length) { %><p>You haven’t raised any tickets yet.</p><% } %>
+    <% for (const report of [...member.reports].reverse()) {
+         const last = report.replies.at(-1); %>
       <article class="account-panel" id="ticket-<%= report.id %>">
-        <strong><%= report.issue %> <%= report.reference %> · <%= report.resolution || (report.resolved ? "Resolved" : report.replies.length ? "Open query" : "Awaiting reply") %></strong>
-        <p><%= report.details %></p>
-        <% if (report.evidence) { %><a href="/account/support/<%= report.id %>/evidence">View attached photo</a><% } %>
-        <%- include("includes/ticketReplies", { report }) %>
-        <% if (!report.resolved && report.replies.length) { %>
+        <header class="ticket-head">
+          <strong>Order number · <%= report.reference || "No order linked" %></strong>
+          <small><%= report.resolution || (report.resolved ? "Resolved" : last && last.author !== "customer" ? "Open query" : "Awaiting reply") %></small>
+        </header>
+        <p><strong>Issue</strong> · <%= report.issue %></p>
+        <strong>How can we help you?</strong>
+        <p class="ticket-question"><%= report.details %></p>
+        <% if (report.evidence) { %>
+          <a href="/account/support/<%= report.id %>/evidence" target="_blank" rel="noopener"><img class="ticket-photo" loading="lazy" alt="View attached photo" src="/account/support/<%= report.id %>/evidence"></a>
+        <% } %>
+        <%- include("includes/ticketReplies", { report, customerName: "You" }) %>
+        <% if (!report.resolved && last) { %>
+          <form method="post" action="/account/support/reply">
+            <input type="hidden" name="report" value="<%= report.id %>">
+            <label>Reply to Team Gavlee<textarea name="reply" rows="3" maxlength="1200" required></textarea></label>
+            <button>Send reply</button>
+          </form>
+          <% if (last.author !== "customer") { %>
           <form method="post" action="/account/support/acknowledge">
             <input type="hidden" name="report" value="<%= report.id %>">
-            <input type="hidden" name="reply" value="<%= report.replies.at(-1).id %>">
+            <input type="hidden" name="reply" value="<%= last.id %>">
             <button>Acknowledge and close</button>
           </form>
+          <% } %>
         <% } %>
       </article>
-    <% } %>
+    <% } } %>
   <% } %>
 </main>

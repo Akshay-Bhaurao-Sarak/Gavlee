@@ -205,6 +205,24 @@ router.use(async (req, res, next) => {
   next();
 });
 router.get("/:section", page);
+router.get("/staff/:employee/photo", async (req, res) => {
+  const person = await Employee.findOne({
+    store: scope(res), _id: id.parse(req.params.employee),
+  }).select("photoType +photo");
+  if (!person?.photo) return res.sendStatus(404);
+  res.set("Cache-Control", "private, no-store").type(person.photoType).send(person.photo);
+});
+router.post("/staff/:employee/photo", evidence.parse, evidence.read, async (req, res) => {
+  check(req.photo, "Choose a JPG or PNG photo up to 1 MB.");
+  const employee = id.parse(req.params.employee);
+  const result = await Employee.updateOne(
+    { store: scope(res), _id: employee },
+    { $set: { photo: req.photo.data, photoType: req.photo.type }, $inc: { __v: 1 } },
+  );
+  if (!result.matchedCount) return res.sendStatus(404);
+  await audit(res, "Updated employee photo", employee);
+  res.redirect(303, "/manage/staff?id=" + employee + "&saved=1");
+});
 router.get("/staff/:employee/:kind", async (req, res) => {
   if (req.app.locals.demo || !privacy.enabled) return res.sendStatus(403);
   const store = scope(res),
@@ -283,23 +301,12 @@ router.post("/:section", async (req, res) => {
       action,
     )
   ) {
-    if (action === "store")
-      Object.assign(
-        config,
-        z
-          .object({
-            name: text,
-            branch: text,
-            address: optional,
-            fssai: z
-              .union([z.literal(""), z.string().regex(/^\d{14}$/)])
-              .default(""),
-            gst: optional,
-            opens: time,
-            closes: time,
-          })
-          .parse(b),
-      );
+    if (action === "store") {
+      const hours = z.iso.time({ precision: -1 });
+      const { opens, closes } = z.object({ opens: hours, closes: hours }).parse(b);
+      config.opens = opens;
+      config.closes = closes;
+    }
     if (action === "notice")
       config.notices.unshift({ text: text.parse(b.text), at: new Date() });
     if (action === "remove") config.notices.id(id.parse(b.id))?.deleteOne();
@@ -481,14 +488,17 @@ team.post(
   async (req, res) => {
     const { login, pin } = z
       .object({
-        login: z.string().regex(/^[a-f0-9]{12}$/),
+        login: z.string().trim().min(1).max(160),
         pin: z.string().regex(/^\d{8}$/),
       })
       .parse(req.body);
-    const person = await Employee.findOne({ login, active: true }).select(
-      "+pin",
-    );
-    const hash = await scrypt(pin, login, 64);
+    // Ambiguous names must use the unique staff ID. PINs keep their original salt.
+    const byId = /^[a-f0-9]{12}$/.test(login);
+    const matches = await Employee.find({
+      ...(byId ? { login } : { name: login }), active: true, pin: { $exists: true },
+    }).select("+pin").limit(2);
+    const person = matches.length === 1 ? matches[0] : null;
+    const hash = await scrypt(pin, person?.login || login, 64);
     if (
       !person?.pin ||
       !crypto.timingSafeEqual(hash, Buffer.from(person.pin, "hex"))

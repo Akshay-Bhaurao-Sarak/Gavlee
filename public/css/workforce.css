@@ -235,3 +235,53 @@
   background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M2 2l6 6 6-6' fill='none' stroke='%23226343' stroke-width='2'/%3E%3C/svg%3E") right 1rem center no-repeat;
 }
 .employee-sheet td:nth-child(5) { font-variant-numeric: tabular-nums; padding-right: 1.5rem; }
+
+.workdesk .branch-settings {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.branch-settings .branch-address { grid-column: span 2; }
+.branch-settings input[readonly] { background: #f1f3ec; border-color: #d6dece; color: #415346; }
+.branch-settings button { grid-column: 1 / -1; justify-self: center; min-width: 9rem; }
+@media (max-width: 950px) {
+  .workdesk .branch-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .workdesk .branch-settings { grid-template-columns: minmax(0, 1fr); }
+  .branch-settings .branch-address { grid-column: auto; }
+}
+
+.employee-photo { display: grid; justify-items: center; margin-bottom: 1.2rem; }
+.employee-photo label { position: relative; cursor: pointer; border-radius: 50%; }
+.employee-photo label:focus-within { outline: 3px solid #cba14c; outline-offset: 4px; }
+.employee-photo label :is(span,img) {
+  display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%;
+  object-fit: cover; background: #174634; color: #fce7ad; font: bold 2rem Georgia, serif;
+}
+.employee-photo i {
+  position: absolute; right: 0; bottom: 0; width: 2rem; height: 2rem; border-radius: 50%;
+  background: #fce7ad; color: #143c30; display: grid; place-items: center; font-size: 1.15rem;
+}
+.employee-photo input { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.staff-access header { display: flex; flex-wrap: wrap; gap: .7rem; justify-content: space-between; align-items: center; }
+.staff-access h2 { margin: 0; }
+.staff-access label { margin: 1rem 0 .2rem; }
+.staff-access .work-row { justify-content: center; margin-bottom: 0; }
+.staff-access button:disabled { opacity: .5; cursor: not-allowed; }
+.access-light { display: inline-flex; align-items: center; gap: .6rem; font-size: .9rem; font-weight: 650; color: #206139; }
+.access-light.inactive { color: #a32d2d; }
+.access-light::before {
+  content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #23ab58;
+  box-shadow: 0 0 0 4px #23ab581a, 0 0 9px #23ab5870;
+}
+.access-light.inactive::before { background: #d92f32; box-shadow: 0 0 0 4px #d92f321a, 0 0 9px #d92f3270; }
+.workdesk .leave-stack { max-width: 44rem; margin-inline: auto; }
+.workdesk .attendance-sheet { max-height: none; }
+.attendance-sheet :is(th,td) { padding: .65rem .55rem; }
+.attendance-sheet td:last-child { position: static; box-shadow: none; }
+.attendance-sheet thead th:last-child { right: auto; }
+.attendance-sheet :is(input,select,button) { font-size: .85rem; padding: .55rem; margin: 0; }
+.attendance-sheet input[type=time] { min-width: 7.8rem; }
+.attendance-sheet input[type=number] { width: 5.5rem; }
+.attendance-sheet select { min-width: 7rem; }
+.attendance-sheet label { font-size: .76rem; margin-bottom: 0; }
+.workdesk:has(.attendance-sheet) { max-width: 100%; }

@@ -109,6 +109,11 @@ test("Manager workspace and isolated employee login", async (t) => {
     opens: "05:00",
     closes: "21:00",
   });
+  const branch = await require("../models/workforce").Store.findById("main");
+  assert.equal(branch.name, undefined);
+  assert.equal(branch.branch, undefined);
+  assert.equal(branch.opens, "05:00");
+  await post("settings", "store", { opens: "25:00", closes: "22:00" }, 400);
   await post("settings", "notice", { text: "Morning briefing" });
   await post("shifts", "holiday", { day: later, label: "Store closed" });
   const fields = {
@@ -149,7 +154,11 @@ test("Manager workspace and isolated employee login", async (t) => {
   );
   await visit("/manage/proof/" + employee + "/identity", photo);
   await visit("/manage/staff/" + employee + "/identity");
-  await visit("/manage/staff?id=" + employee);
+  await visit("/manage/staff/" + employee + "/photo", photo);
+  await visit("/manage/staff/" + employee + "/photo");
+  const staffPage = await visit("/manage/staff?id=" + employee);
+  assert.match(staffPage, /employee-photo[^]*photo" alt=[^]*Full name[^]*access-light active/);
+  assert.ok(!staffPage.includes(pin));
   await post("shifts", "roster", {
     day,
     employee,
@@ -164,6 +173,10 @@ test("Manager workspace and isolated employee login", async (t) => {
     end: "11:30",
     extra: "30",
   });
+  const dailyLog = await visit("/manage/shifts?day=" + day);
+  assert.match(dailyLog, /attendance-sheet[^]*workdays · 1<[^]*name="start" value="05:00"[^]*name="end" value="11:30"/);
+  assert.doesNotMatch(dailyLog, />Work<|data-assigned/);
+  assert.match(await visit("/manage/shifts?tab=2"), /leave-stack[^]*Leave requests[^]*Store holidays/);
   await post("payroll", "entry", {
     month,
     employee,
@@ -202,6 +215,9 @@ test("Manager workspace and isolated employee login", async (t) => {
   assert.match(await visit("/manage/payroll?tab=2"), /605.00/);
   cookie = "";
   await visit("/team");
+  await visit("/team/login", { login: fields.name, pin });
+  assert.match(await visit("/team"), /Route A/);
+  await visit("/team/logout", {});
   await visit("/team/login", { login, pin });
   const staff = cookie;
   assert.match(await visit("/team"), /Route A/);

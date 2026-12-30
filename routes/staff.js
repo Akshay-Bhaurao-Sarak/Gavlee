@@ -12,7 +12,6 @@ function nextStatus(order) {
 async function overview(section, customers, scope, orders) {
     const today = day(new Date());
     const tomorrow = day(new Date(Date.now() + 86400000));
-    const forecast = customers.reduce((sum, c) => sum + (milk.due(c.milk, tomorrow) ? c.milk.litres : 0), 0);
     const totals = section === "payments" && scope ? await Order.aggregate([
         { $match: { ...scope, createdAt: { $gte: new Date(today + "T00:00:00+05:30"), $lt: new Date(tomorrow + "T00:00:00+05:30") },
             status: { $in: [...active, "completed"] } } },
@@ -64,10 +63,10 @@ async function overview(section, customers, scope, orders) {
             until = new Date(cycle(n) - 86400000).toISOString().slice(0, 10);
         }
         let litres = 0;
-        if (status === "Active" && milk.due(plan, tomorrow)) litres = plan.litres;
+        if (status === "Active" && !plan.skipDates?.includes(tomorrow)) litres = plan.litres;
         return { type, status, from, until, litres };
     }
-    return { today, tomorrow, forecast, totals, nextStatus, queue, elapsed, planInfo };
+    return { today, tomorrow, totals, nextStatus, queue, elapsed, planInfo };
 }
 
 async function refund(reference, staff) {
@@ -150,13 +149,15 @@ async function update(req, res) {
     }
     if (b.report) {
         if (!/^[a-f0-9]{24}$/i.test(String(b.report))) return 400;
-        if (!["resolve", "reply"].includes(b.action)) return 400;
+        if (!["resolve", "reply", "invalid", "reopen"].includes(b.action)) return 400;
         const text = typeof b.reply === "string" ? b.reply.trim() : "";
         if (b.action === "reply" && (!text || text.length > 1200)) return 400;
-        const change = b.action === "reply"
-            ? { $push: { "reports.$.replies": { text, sent: new Date() } } }
-            : { $set: { "reports.$.resolved": true } };
-        const result = await Account.updateOne({ reports: { $elemMatch: { _id: String(b.report), resolved: false } } },
+        const reopening = b.action === "reopen";
+        let change;
+        if (b.action === "reply") change = { $push: { "reports.$.replies": { author: "manager", text, sent: new Date() } } };
+        else if (reopening) change = { $set: { "reports.$.resolved": false }, $unset: { "reports.$.resolution": 1 } };
+        else change = { $set: { "reports.$.resolved": true, "reports.$.resolution": b.action === "invalid" ? "Invalid" : "Resolved" } };
+        const result = await Account.updateOne({ reports: { $elemMatch: { _id: String(b.report), resolved: reopening } } },
             { ...change, $inc: { __v: 1 } });
         return result.modifiedCount ? 303 : 409;
     }

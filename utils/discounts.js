@@ -1,3 +1,6 @@
+const gstPercent = 5;
+const taxPaise = subtotalPaise => Math.round(subtotalPaise * gstPercent / 100);
+
 // Price only the specific FEFO units assigned to this order. Variants sharing
 // a product consume the assigned lots in cart order. Milk plans have their own rate.
 function applyBatchDiscounts(order) {
@@ -24,8 +27,8 @@ function applyBatchDiscounts(order) {
     }
     order.discountPaise = savings;
     order.subtotal = subtotal / 100;
-    const gst = Math.round(subtotal * 18 / 100);
+    const gst = taxPaise(subtotal);
     order.gst = gst / 100;
     order.total = (subtotal + gst + Math.round(order.shipping * 100)) / 100;
 }
-module.exports = { applyBatchDiscounts };
+module.exports = { applyBatchDiscounts, gstPercent, taxPaise };

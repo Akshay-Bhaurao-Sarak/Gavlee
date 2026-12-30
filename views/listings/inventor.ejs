@@ -23,7 +23,7 @@
       <% } %>
       <div>
         <h2>Akshay S.</h2>
-        <p class="inventor-role">Full-stack developer &amp; product builder</p>
+        <p class="inventor-role">Full-stack developer · Contributor · Product builder</p>
         <p><%= description %></p>
         <div class="inventor-brand">
           <img src="/logo.png" alt="" width="60" height="60">
@@ -32,33 +32,62 @@
       </div>
     </div>
     <div class="inventor-details">
-      <section>
+      <section class="inventor-about">
         <h2>About me</h2>
-        <p>I’m a full-stack developer interested in how software can help local businesses serve their customers.</p>
-        <p>For Gavlee, I worked on everything from the product pages shoppers browse to the way the store records orders in MongoDB.</p>
+        <p>I’m Akshay, a full-stack developer interested in the everyday problems local businesses face. I built both sides of Gavlee, from the storefront where customers order milk to the dashboard where the dairy team manages stock and deliveries.</p>
+        <p>Two questions shaped how I built checkout. What happens when two customers want the last pouch of milk? And how can the store confirm a payment if the customer’s browser closes halfway through?</p>
       </section>
       <section>
-        <h2>Authentication &amp; access</h2>
-        <p>In live mode, Gavlee verifies email addresses, hashes passwords with scrypt and uses HTTP-only cookies for sessions. Express checks staff permissions before serving the manager dashboard.</p>
-        <p>Demo mode lets visitors switch roles without entering credentials.</p>
+        <h2>Database transaction management</h2>
+        <p>Checkout saves the order and reserves its items in one MongoDB transaction. If the store runs out of paneer halfway through a mixed order, MongoDB rolls back the milk reservation too.</p>
       </section>
       <section>
-        <h2>Milk subscriptions</h2>
-        <p>Customers choose a quantity, start date and delivery schedule. They can pause their subscription without losing those settings.</p>
-        <p>When scheduling is enabled, a morning job creates orders for deliveries due that day. A separate job settles monthly cashback.</p>
+        <h2>Race condition prevention</h2>
+        <p>When two shoppers try to buy the last pouch, the database checks both the quantity and the stock version before accepting each update. Only one shopper can reserve it.</p>
       </section>
       <section>
-        <h2>Inventory &amp; payments</h2>
-        <p>Managers track stock by batch and best-before date. Checkout reserves stock while payment is pending and releases it when the reservation expires.</p>
-        <p>Gavlee verifies Razorpay webhook signatures and checks pending payments against the provider’s records.</p>
+        <h2>Distributed application coordination</h2>
+        <p>Each server keeps its own search and stock indexes. MongoDB change streams tell the servers when products change. After a connection drops, the affected server rebuilds its indexes to catch up.</p>
       </section>
       <section>
-        <h2>Product search</h2>
-        <p>A trie indexes product names by prefix. As customers type, the search API follows the matching letters to suggest products without scanning the entire catalog.</p>
+        <h2>Idempotency</h2>
+        <p>A wallet top-up can reach Gavlee twice, once through checkout and again through a Razorpay webhook. Gavlee records the payment ID and credits the wallet in one update, so the customer receives the amount once.</p>
       </section>
       <section>
-        <h2>Support tickets</h2>
-        <p>Customers can ask a general question or attach an order reference and a photo. MongoDB stores the ticket on the customer’s account so the manager can resolve it and the customer can check its status.</p>
+        <h2>Fault tolerance</h2>
+        <p>If a customer closes the browser after paying, a background job checks pending orders against Razorpay’s records. It can confirm a captured payment even when the checkout response never arrived.</p>
+      </section>
+      <section>
+        <h2>Event-driven payment processing</h2>
+        <p>Razorpay sends a webhook when it captures a payment. Gavlee verifies the signature and checks the order, amount and currency before recording the payment.</p>
+      </section>
+      <section>
+        <h2>Data structures and algorithms</h2>
+        <p>A trie lets search follow the letters a customer types to find matching products. A min-heap puts the batch closest to expiry first when checkout allocates stock.</p>
+      </section>
+      <section>
+        <h2>Background job scheduling</h2>
+        <p>A morning job checks which milk subscriptions are due, accounting for pauses and skipped dates. A separate monthly job settles cashback for eligible deliveries.</p>
+      </section>
+      <section>
+        <h2>CI/CD automation</h2>
+        <p>On pushes and pull requests to the main branch, GitHub Actions runs lint checks and tests against a temporary MongoDB replica set. It also starts the Docker image and checks the app’s health and readiness.</p>
+      </section>
+      <section>
+        <h2>Performance optimization</h2>
+        <p>Gavlee caches frequently requested catalog data and evicts the least recently used entries when space runs out. A stock change clears the affected product and listing entries so shoppers get fresh data.</p>
+      </section>
+      <section>
+        <h2>Inventory lifecycle management</h2>
+        <p>Gavlee tracks quantities and expiry dates by batch. Online checkout holds stock for 30 minutes. When an unpaid reservation expires, the store gets those units back in their original batches.</p>
+      </section>
+      <section>
+        <h2>Role-based authorization</h2>
+        <p>Customers can view their own support tickets, while managers can respond across accounts. The server checks staff permissions separately for tools such as schedules and payslips.</p>
+      </section>
+      <section>
+        <h2>Automated integration testing</h2>
+        <p>One test sends 20 simultaneous checkout requests for the last pouch of milk. It checks that exactly one order succeeds, the other 19 receive a stock conflict and the final stock count is zero.</p>
       </section>
     </div>
     <div class="inventor-bottom">

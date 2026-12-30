@@ -1,4 +1,4 @@
-<form class="work-row" method="get"><input type="hidden" name="tab" value="<%= tab %>"><label>Work date · IST<input name="day" type="date" value="<%= day %>" required></label><button>Show date</button></form>
+<form class="work-row" method="get"><input type="hidden" name="tab" value="<%= tab %>"><label>Work date · IST<input name="day" type="date" value="<%= day %>" required></label><button>Show</button></form>
 <% const holiday=config.holidays.find(h=>h.date===day);
 const recorded=p=>ledger(p).days.find(d=>d.date===day)||{};
 const assigned=shift=>available.filter(p=>recorded(p).shift===shift&&recorded(p).leave!=="Approved"&&!["Absent","Leave"].includes(recorded(p).status)).length;
@@ -9,27 +9,71 @@ if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
 <p>Morning · 5–11 am · <%= assigned("Morning") %> assigned</p><p>Evening · 4–9 pm · <%= assigned("Evening") %> assigned</p>
 <% if(!holiday&&(!assigned("Morning")||!assigned("Evening"))){ %><strong>One or more shifts have no cover.</strong><% } %>
 </section><% } %>
-<% if(tab<2){ %><div class="work-grid">
+<% if(tab===0){
+  const selectedDate = new Date(day + "T00:00:00Z");
+  const displayDate = selectedDate.toLocaleDateString("en-IN", {day:"numeric", month:"long", year:"numeric", timeZone:"Asia/Kolkata"});
+  const monthName = selectedDate.toLocaleDateString("en-IN", {month:"long", timeZone:"Asia/Kolkata"});
+  const workDays = p => ledger(p).days.reduce((sum,d) => {
+    if (d.leave === "Approved") return sum;
+    return sum + (d.status === "Half-day" ? 0.5 : ["Present","Late"].includes(d.status) ? 1 : 0);
+  }, 0);
+%>
+<h2>Daily log · <time datetime="<%= day %>"><%= displayDate %></time></h2>
+<div class="store-sheet attendance-sheet" role="region" aria-label="Daily attendance" tabindex="0">
+  <table>
+    <thead><tr>
+      <% for(const title of ["Name","Designation","Status","Check-in","Check-out","Overtime minutes","Attendance"]){ %>
+        <th scope="col"><%= title %></th>
+      <% } %>
+    </tr></thead>
+    <tbody>
+    <% for(const p of available){
+        const row=recorded(p), form="attendance-"+p.id, paid=ledger(p).paid;
+        const status=row.leave==="Approved"?"Leave":row.status||"";
+        const deliveries=p.basis==="Per delivery"||p.role==="Delivery rider"; %>
+      <tr>
+        <th scope="row"><%= p.name %><small><%= monthName %> workdays · <%= workDays(p) %></small><small><%= row.shift %> <%= row.route %></small></th>
+        <td><%= p.role %>
+          <% if(deliveries){ %><label>Deliveries<input form="<%= form %>" type="number" min="0" max="9999" name="deliveries" value="<%= row.deliveries||0 %>" <%= paid?"disabled":"" %>></label><% } %>
+        </td>
+        <td><select form="<%= form %>" name="status" aria-label="Status for <%= p.name %>" required <%= paid?"disabled":"" %>>
+          <option disabled value="" <%= !status?"selected":"" %>>Select</option>
+          <% for(const option of ["Present","Late","Half-day","Absent","Leave"]){ %>
+            <option <%= status===option?"selected":"" %> <%= row.leave==="Approved"&&option!=="Leave"?"disabled":"" %>><%= option %></option>
+          <% } %>
+        </select></td>
+        <td><input form="<%= form %>" aria-label="Check-in for <%= p.name %>" type="time" name="start" value="<%= row.start %>" <%= paid?"disabled":"" %>></td>
+        <td><input form="<%= form %>" aria-label="Check-out for <%= p.name %>" type="time" name="end" value="<%= row.end %>" <%= paid?"disabled":"" %>></td>
+        <td><input form="<%= form %>" aria-label="Overtime minutes for <%= p.name %>" type="number" min="0" max="1440" name="extra" value="<%= row.extra||0 %>" <%= paid?"disabled":"" %>></td>
+        <td>
+          <% if(paid){ %>Paid month · Locked<% }else{ %>
+          <form id="<%= form %>" method="post">
+            <input type="hidden" name="employee" value="<%= p.id %>">
+            <input type="hidden" name="day" value="<%= day %>">
+            <input type="hidden" name="tab" value="0">
+            <button name="action" value="attendance">Mark attendance</button>
+          </form>
+          <% } %>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+</div>
+<script defer src="/js/attendance.js"></script>
+<% }else if(tab===1){ %><div class="work-grid">
 <% for(const p of available){ const row=recorded(p); %>
 <section><h2><%= p.name %></h2><p><%= p.role %> · <%= row.shift||"Unassigned" %> <%= row.route %> <%= row.leave?"· Leave "+row.leave:"" %></p>
 <% if(ledger(p).paid){ %><p>Paid month · <%= row.status||"No attendance" %></p><% }else{ %>
 <form class="work-fields" method="post">
 <input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="day" value="<%= day %>"><input type="hidden" name="tab" value="<%= tab %>">
-<% if(tab===1){ %>
 <label>Shift<select name="shift"><% for(const s of ["Morning","Evening","Weekly off"]){ %><option <%= s===row.shift?"selected":"" %>><%= s %></option><% } %></select></label>
 <% if(p.role==="Delivery rider"){ %><label>Delivery route<input name="route" value="<%= row.route %>"></label><% } %>
 <button name="action" value="roster">Assign shift</button>
-<% }else{ %>
-<label>Status<select name="status"><% for(const s of ["Present","Late","Half-day","Absent","Leave"]){ %><option <%= s===row.status?"selected":"" %>><%= s %></option><% } %></select></label>
-<label>Check-in<input type="time" name="start" value="<%= row.start %>"></label>
-<label>Check-out<input type="time" name="end" value="<%= row.end %>"></label>
-<label>Overtime minutes<input type="number" min="0" max="1440" name="extra" value="<%= row.extra||0 %>"></label>
-<% if(p.basis==="Per delivery"||p.role==="Delivery rider"){ %><label>Deliveries<input type="number" min="0" max="9999" name="deliveries" value="<%= row.deliveries||0 %>"></label><% } %>
-<button name="action" value="attendance"><%= row.status?"Update attendance":"Mark attendance" %></button><% } %>
 </form><% } %></section>
 <% } %></div>
 <% }else if(tab===2){ %>
-<div class="work-grid">
+<div class="leave-stack">
 <section><h2>Leave requests · <%= day.slice(0,7) %></h2>
 <% for(const p of people){for(const r of ledger(p).days.filter(d=>d.leave)){ %>
 <p><strong><%= p.name %> · <%= r.date %> · <%= r.leave %></strong><br><%= r.reason %></p>

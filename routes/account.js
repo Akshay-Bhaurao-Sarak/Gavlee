@@ -266,7 +266,8 @@ async function render(req, res, message = "") {
     const stockRows = section === "inventory" ? await Listing.find(after ? { _id: { $gt: after } } : {})
         .select("title stock batches hidden").sort({ _id: 1 }).limit(41).lean() : [];
     const ops = page === "staff" ? await staffOps.overview(section, customers, selected && scope, orders) : null;
-    res.render("account", { closed, payments, selected, offset, detail, stockRows, section, ops, planning, review, inventory, page, title: req.app.locals.staffLinks[section] || res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
+    const viewTickets = page === "support" && req.query.view === "tickets";
+    res.render("account", { viewTickets, shelfLife: require("../utils/demoShelfLife"), closed, payments, selected, offset, detail, stockRows, section, ops, planning, review, inventory, page, title: viewTickets ? "My tickets" : req.app.locals.staffLinks[section] || res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
 }
 router.get("/staff/alerts", (req, res) => {
     res.render("includes/stockAlerts", { inventory: require("../utils/catalog").alerts() });
@@ -278,18 +279,29 @@ router.post("/profile/photo/delete", evidence.deleteAvatar);
 require("./wallet").install(router);
 router.post("/profile/photo", require("express-rate-limit").rateLimit({ windowMs: 60000, limit: 6 }),
     evidence.parse, evidence.read, evidence.uploadAvatar);
+router.post("/support/reply", require("express-rate-limit").rateLimit({ windowMs: 60000, limit: 15 }), async (req, res) => {
+    const { report, reply } = req.body || {};
+    if (typeof report !== "string" || !/^[a-f0-9]{24}$/.test(report) ||
+        typeof reply !== "string" || !reply.trim() || reply.length > 1200) return res.sendStatus(400);
+    const result = await Account.updateOne(
+        { _id: res.locals.member._id, reports: { $elemMatch: { _id: report, resolved: false, "replies.0": { $exists: true } } } },
+        { $push: { "reports.$.replies": { author: "customer", text: reply.trim(), sent: new Date() } }, $inc: { __v: 1 } }
+    );
+    if (!result.modifiedCount) return res.sendStatus(409);
+    res.redirect(303, "/account/support?view=tickets#ticket-" + report);
+});
 router.post("/support/acknowledge", async (req, res) => {
     const { report, reply } = req.body || {};
     if (![report, reply].every(id => typeof id === "string" && /^[a-f0-9]{24}$/.test(id))) return res.sendStatus(400);
     const member = res.locals.member;
     const ticket = member.reports.id(report);
-    if (!ticket || ticket.resolved || ticket.replies.at(-1)?.id !== reply) return res.sendStatus(409);
+    if (!ticket || ticket.resolved || ticket.replies.at(-1)?.id !== reply || ticket.replies.at(-1).author === "customer") return res.sendStatus(409);
     const result = await Account.updateOne(
         { _id: member._id, __v: member.__v, "reports._id": report },
         { $set: { "reports.$.resolved": true, "reports.$.resolution": "Acknowledged and closed" }, $inc: { __v: 1 } }
     );
     if (!result.modifiedCount) return res.sendStatus(409);
-    res.redirect(303, "/account/support#ticket-" + report);
+    res.redirect(303, "/account/support?view=tickets#ticket-" + report);
 });
 router.post("/support", require("express-rate-limit").rateLimit({ windowMs: 60000, limit: 10 }), evidence.parse, evidence.read);
 router.get("/:page", (req, res) => render(req, res, req.query.saved === "1" ? (req.params.page === "support" ? "Ticket sent to the store manager." : "Changes saved.") : ""));
@@ -463,7 +475,7 @@ router.post("/:page", async (req, res, next) => {
             const status = await staffOps.update(req, res);
             if (status !== 303) return res.status(status).send(status === 502 ? "Verify the refund in Razorpay before taking further action." :
                 "Action unavailable. Check the latest order, stock, payment or delivery window.");
-            if (req.query.view === "support") return res.redirect(303, "/account/staff?view=support" + (b.action === "reply" ? "#ticket-" + b.report : ""));
+            if (req.query.view === "support") return res.redirect(303, "/account/staff?view=support" + (["reply", "reopen"].includes(b.action) ? "#ticket-" + b.report : ""));
             const view = Object.hasOwn(req.app.locals.staffLinks, req.query.view) ? "&view=" + req.query.view : "";
             return res.redirect(303, "/account/staff?saved=1" + view + (detail ? "&detail=" + detail : ""));
         }

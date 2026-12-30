@@ -1,6 +1,6 @@
 <% for (const reply of report.replies) { %>
-  <div class="ticket-reply">
-    <strong>Store manager</strong>
+  <div class="ticket-reply<%= reply.author === "customer" ? " customer-reply" : "" %>">
+    <strong><%= reply.author === "customer" ? customerName : "Message from Team Gavlee" %></strong>
     <small><%= reply.sent.toLocaleString("en-IN", {timeZone:"Asia/Kolkata"}) %> IST</small>
     <p><%= reply.text %></p>
   </div>

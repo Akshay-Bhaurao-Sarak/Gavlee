@@ -178,7 +178,7 @@
     text-align: left;
     line-height: 1.35;
 }
-.nav-location:hover, .nav-location:focus-visible { border-color: #d7b56e; }
+button.nav-location:hover, button.nav-location:focus-visible { border-color: #d7b56e; }
 .nav-location i { color: #e6c384; }
 .nav-location span { min-width: 0; }
 .nav-location :is(small,strong) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -386,6 +386,8 @@
 .query-state { margin-left: auto; color: #186339; font-size: .82rem; font-weight: 700; }
 .query-state::before { content: ""; display: inline-block; width: .56rem; height: .56rem; background: #20a85a; border-radius: 50%; margin-right: .4rem; }
 .ticket-reply { padding: .9rem; margin: .9rem 0; border-left: 3px solid #26704c; background: #edf5ed; border-radius: .45rem; }
+.ticket-question { white-space: pre-wrap; }
+.ticket-reply.customer-reply { background: #faf4e8; border-color: #b68c40; }
 .ticket-reply small { display: block; color: #51665b; }
 .ticket-reply p { margin: .4rem 0 0; white-space: pre-wrap; }
 [id^="ticket-"] { scroll-margin-top: 9rem; overflow-wrap: anywhere; }
@@ -397,3 +399,26 @@
 .milk-data div { display: grid; grid-template-columns: 38% 1fr; gap: 1rem; padding: .8rem 0; }
 .milk-data div + div { border-top: 1px solid #e4e2d8; }
 .milk-data dd { margin: 0; }
+
+/* Keep the back control aligned to the viewport independently of the content. */
+.container:has(> .store-workspace) { position: relative; }
+.container:has(> .store-workspace .store-back) { max-width: none; padding-inline: clamp(1rem, 4vw, 4rem); }
+.store-workspace:has(> .store-back) { padding-top: 4.6rem; max-width: 1320px; }
+.store-workspace > .store-back { position: absolute; top: .75rem; left: .75rem; }
+.milk-page > :is(.home-kicker, h1), .milk-page .milk-record { text-align: center; }
+.milk-page .milk-record { margin-inline: auto; }
+.milk-page .milk-data { text-align: left; }
+.milk-page .milk-data dd { text-align: right; }
+.milk-page .milk-forecast { justify-content: center; gap: 1rem; }
+.milk-page .store-sheet { margin-inline: auto; }
+.ticket-grid form:has(.ticket-closed-actions) { display: flex; flex-direction: column; }
+.ticket-closed-actions, .queue-heading { display: flex; align-items: center; justify-content: space-between; gap: .7rem; flex-wrap: wrap; }
+.ticket-closed-actions { margin-top: auto; padding-top: .8rem; }
+.ticket-closed-actions button { margin-left: auto; }
+.account-page .invalid-ticket { background: #ad302b; }
+.account-page .invalid-ticket:hover { background: #812520; }
+.queue-heading { margin-bottom: .8rem; }
+.queue-heading h2 { margin: 0; }
+.queue-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding-top: 1rem; border-top: 1px solid #ded6c4; }
+.queue-actions label { flex: 1 1 14rem; min-width: 0; }
+.queue-actions :is(label,button) { margin: 0; }

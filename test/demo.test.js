@@ -116,23 +116,69 @@ test("Demo login, role switching and isolated catalog", async t => {
     await visit(replyPage, { action: "reply", report, reply: "Pickup starts at 7 am." }, 303, browser);
     assert.match(await visit(queue), /Open query[^]*Weekend pickup hours[^]*Pickup starts at 7 am/);
     await visit("/account/login", { role: "customer" }, 303, browser);
-    const inbox = await visit("/account/support");
+    assert.match(await visit("/account/support"), /View tickets/);
+    const history = "/account/support?view=tickets";
+    const inbox = await visit(history);
     assert.match(inbox, /Pickup starts at 7 am/);
     const reply = inbox.match(/name="reply" value="([a-f0-9]{24})"/)[1];
-    await visit("/account/support/acknowledge", {report,reply}, 303, browser);
+    await visit("/account/support/reply", {report,reply:"  "}, 400, browser);
+    await visit("/account/support/reply", {report,reply:"Does that include Sundays?"}, 303, browser);
+    await visit("/account/support/acknowledge", {report,reply}, 409, browser);
+    assert.match(await visit(history), /Team Gavlee[^]*Pickup starts at 7 am[^]*You[^]*Does that include Sundays/);
+    await visit("/account/login", { role: "staff" }, 303, browser);
+    assert.match(await visit(replyPage), /Customer replied[^]*Akshay[^]*Does that include Sundays/);
+    await visit(replyPage, {action:"reply",report,reply:"Yes, every Sunday."}, 303, browser);
+    await visit("/account/login", { role: "customer" }, 303, browser);
+    const latest = (await visit(history)).match(/name="reply" value="([a-f0-9]{24})"/)[1];
+    await visit("/account/support/acknowledge", {report,reply:latest}, 303, browser);
+    await visit("/account/support/reply", {report,reply:"Closed"}, 409, browser);
     await visit("/account/login", { role: "staff" }, 303, browser);
     assert.match(await visit(queue + "&state=closed"), /Weekend pickup hours[^]*Acknowledged and closed/);
     await visit(replyPage, { action: "reply", report, reply: "Late" }, 409, browser);
     assert.doesNotMatch(await visit(queue), /Weekend pickup hours/);
+    await visit(queue + "&state=closed", { action: "reopen", report }, 303, browser);
+    assert.match(await visit(queue), /Weekend pickup hours/);
+    await visit(queue, { action: "invalid", report }, 303, browser);
+    assert.doesNotMatch(await visit(queue), /Weekend pickup hours/);
+    assert.match(await visit(queue + "&state=closed"), /Weekend pickup hours[^]*Invalid[^]*Reopen ticket/);
+    await visit(queue, { action: "invalid", report }, 409, browser);
     const milkLog = await visit("/account/staff?view=milk");
     for (const label of ["Mrunal Kulkarni","Daily","Alternate days","Active","Deactivated","Paused","Aundh"]) assert.ok(milkLog.includes(label),label);
     assert.doesNotMatch(milkLog, /Upcoming/);
     const milkDetail = milkLog.match(/href="([^"]+)" aria-label="View Kavita Iyer"/)[1].replace("&amp;", "&");
     const details = await visit(milkDetail);
+    assert.match(details, /Tomorrow’s automatic delivery <strong>0.5 L/);
     assert.match(details, /Morning milk[^]*Subscription type[^]*Weekly[^]*From[^]*To[^]*Address/);
     assert.doesNotMatch(details, /No run today|Scheduler disabled|All subscriptions/);
     const paymentLog = await visit("/account/staff?view=payments");
     for (const label of ["PUN-KOT-8101","Completed","In progress","Awaiting review","Not initiated","Failed","Duplicate charge"]) assert.ok(paymentLog.includes(label),label);
+    const paymentDetail = paymentLog.match(/href="([^"]+)" aria-label="View PUN-KOT-8101"/)[1].replace("&amp;", "&");
+    const paymentPage = await visit(paymentDetail);
+    assert.match(paymentPage, /class="store-back" href="\/account\/staff\?view=payments"[^]*STORE OPERATIONS/);
+    assert.doesNotMatch(paymentPage, /All payments/);
+    const managerProfile = await visit("/manage/profile");
+    assert.match(managerProfile, /Gavlee Store, Shivajinagar,<\/small><strong>Pune/);
+    assert.match(managerProfile, /Location<\/dt><dd>Gavlee Store, Shivajinagar, Pune/);
+    await t.test("Unexpected async failures return safe JSON and HTML", async sub => {
+        sub.mock.method(require("../models/order"), "findById", () => ({
+            async lean() { throw new Error("private database details"); },
+        }));
+        for (const accept of ["application/json", "text/html"]) {
+            const body = await visit(paymentDetail, null, 500, { accept });
+            assert.doesNotMatch(body, /private database details|Error:|at Context/);
+            if (accept === "application/json") assert.match(JSON.parse(body).error, /Something went wrong/);
+            else assert.match(body, /<!doctype html>[^]*Something went wrong/);
+        }
+    });
+    const inventory = await visit("/account/staff?view=inventory");
+    assert.match(inventory, /Date of manufacturing[^]*COW MILK[^]*30 December 2026[^]*1 January 2027/);
+    assert.match(inventory, /AMARAKHAND[^]*28 February 2027/);
+    const settings = await visit("/manage/settings");
+    assert.equal((settings.match(/<input readonly/g) || []).length, 5);
+    await visit("/manage/settings", {action:"store",opens:"06:15",closes:"21:30",branch:"Changed",gst:"Changed"},303,browser);
+    const updated = await visit("/manage/settings");
+    assert.match(updated, /06:15[^]*21:30/);
+    assert.doesNotMatch(updated, /value="Changed"/);
     const managerHome = await visit("/home");
     for (const [page, role] of [[customerHome, "customer"], [managerHome, "staff"]]) {
         const navbar = page.match(/<nav class="navbar[^]*?<\/nav>/)[0];
@@ -167,6 +213,13 @@ test("Demo login, role switching and isolated catalog", async t => {
     assert.match(await visit("/manage/profile"), /On duty[^]*End shift/);
     const first=directory.match(/staff\?id=([a-f0-9]{24})/)[1];
     const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    const previous = new Date(day);
+    previous.setUTCDate(1);
+    previous.setUTCMonth(previous.getUTCMonth()-1);
+    const firstDay = previous.toISOString().slice(0,10);
+    const log = await visit("/manage/shifts?tab=0&day="+firstDay);
+    assert.ok(log.includes('datetime="'+firstDay+'"'));
+    assert.match(log, /Aditi Kulkarni[^]*name="start" value="05:00"[^]*Paid month/);
     await visit("/manage/shifts",{action:"roster",day,employee:first,shift:"Evening"},303,browser);
     await visit("/manage/staff");
     const {Ledger}=require("../models/workforce");
@@ -194,6 +247,8 @@ test("Demo login, role switching and isolated catalog", async t => {
     const cart = await visit("/cart");
     assert.match(cart, /class="confirmed-address">[^]*42 Lake Street, Wakad, Pune/);
     assert.doesNotMatch(cart, /Use another address/);
+    assert.match(cart, /<div id="deliveryMap"[^]*data-point="42 Lake Street, Wakad, Pune"/);
+    assert.match(cart, /<iframe title="Delivery address on Google Maps"[^]*output=embed&amp;t=h&amp;q=42%20Lake%20Street%2C%20Wakad%2C%20Pune/);
     await visit("/account/logout", {}, 303);
     await visit("/account/login", profile, 303);
     assert.match(await visit("/cart"), /42 Lake Street, Wakad, Pune/);

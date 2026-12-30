@@ -1,14 +1,17 @@
 <% if(!tab){ %>
-<section><h2>Branch information</h2>
-<form method="post" class="work-fields">
-<label>Store name<input name="name" value="<%= config.name %>" required></label>
-<label>Branch / store ID<input name="branch" value="<%= config.branch %>" required></label>
-<label>Address<input name="address" value="<%= config.address %>"></label>
-<label>FSSAI licence number<input name="fssai" inputmode="numeric" pattern="[0-9]{14}" value="<%= config.fssai %>"></label>
-<label>GSTIN<input name="gst" value="<%= config.gst %>"></label>
-<label>Opens · IST<input type="time" name="opens" value="<%= config.opens %>"></label>
-<label>Closes · IST<input type="time" name="closes" value="<%= config.closes %>"></label>
-<button name="action" value="store">Save store details</button></form></section>
+<section>
+  <h2>Branch information</h2>
+  <form method="post" class="work-fields branch-settings">
+    <label>Store name<input readonly value="<%= (!demo && config.name) || storeLocation.name %>"></label>
+    <label>Branch / store ID<input readonly value="<%= config.branch || 'PUN-SHJ-01' %>"></label>
+    <label class="branch-address">Address<input readonly value="<%= (!demo && config.address) || [storeLocation.area, storeLocation.city].join(', ') %>"></label>
+    <label>FSSAI licence number<%= !config.fssai && demo ? " (sample)" : "" %><input readonly value="<%= config.fssai || (demo ? '00000000000000' : 'Not configured') %>"></label>
+    <label>GSTIN<%= !config.gst && demo ? " (sample)" : "" %><input readonly value="<%= config.gst || (demo ? '27ABCDE0000A1Z0' : 'Not configured') %>"></label>
+    <label>Opens · IST<input type="time" name="opens" value="<%= config.opens || '05:00' %>" required></label>
+    <label>Closes · IST<input type="time" name="closes" value="<%= config.closes || '21:00' %>" required></label>
+    <button name="action" value="store">Save</button>
+  </form>
+</section>
 <% }else{ %>
 <section><h2>Post to the staff portal</h2><form method="post"><input type="hidden" name="tab" value="1"><label>Announcement<textarea name="text" maxlength="160" required></textarea></label><button name="action" value="notice">Post notice</button></form></section>
 <% for(const n of config.notices){ %><section><p><%= n.text %></p><small><%= stamp(n.at) %> IST</small><form method="post"><input type="hidden" name="tab" value="1"><input type="hidden" name="id" value="<%= n.id %>"><button name="action" value="remove">Remove notice</button></form></section><% }} %>

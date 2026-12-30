@@ -8,7 +8,7 @@
         <% if (manager) { %>
           <div class="nav-location store-location">
             <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
-            <span><small>Gowri Store, Shivajinagar,</small><strong>Pune</strong></span>
+            <span><small><%= storeLocation.name %>, <%= storeLocation.area %>,</small><strong><%= storeLocation.city %></strong></span>
           </div>
         <% } else if (typeof member !== "undefined" && member && !preview) { %>
             <%- include("location.ejs") %>
