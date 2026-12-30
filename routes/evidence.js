@@ -42,13 +42,15 @@ function sendPhoto(res, photo) {
 }
 async function save(member, report, photo) {
     const ticket = member.reports.create({ ...report, evidence: Boolean(photo) });
-    member.reports.push(ticket);
+    await ticket.validate();
     if (photo) await Evidence.create({ _id: ticket._id, ...photo });
-    try { await member.save(); }
-    catch (error) {
-        if (photo && error.name === "VersionError") await Evidence.deleteOne({ _id: ticket._id });
-        throw error;
+    // Append without replacing concurrent profile changes or other tickets.
+    const result = await member.updateOne({ $push: { reports: ticket.toObject() }, $inc: { __v: 1 } });
+    if (!result.matchedCount) {
+        if (photo) await Evidence.deleteOne({ _id: ticket._id });
+        throw new Error("Ticket account no longer exists");
     }
+    return ticket.id;
 }
 async function avatar(req, res) {
     if (!/^[a-f0-9]{24}$/.test(req.params.id)) return res.sendStatus(404);

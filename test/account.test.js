@@ -153,6 +153,13 @@ test("Guest, customer and staff account flows", async t => {
     await visit('/account/support', photoForm, 303);
     await visit('/account/profile/photo', photoForm, 303);
     const owner = await Account.findOne({email});
+    // Both submissions start from the same account version.
+    const otherTab = await Account.findById(owner.id);
+    const evidence = require('../routes/evidence');
+    const ticketIds = await Promise.all([owner, otherTab].map((account, index) =>
+        evidence.save(account, { issue: 'General enquiry', details: 'Parallel ticket ' + index, created: new Date(), resolved: false })));
+    const savedTickets = await visit('/account/support?view=tickets');
+    for (const id of ticketIds) assert.ok(savedTickets.includes('id="ticket-' + id + '"'));
     const avatarPath = '/account/profile/' + owner.id + '/photo';
     await visit(avatarPath);
     assert.ok((await visit('/account/profile')).includes(avatarPath));
@@ -227,7 +234,9 @@ test("Guest, customer and staff account flows", async t => {
          "/account/staff?view=milk", "/account/staff?view=inventory", "/account/staff?view=payments", "/account/staff?view=support", "/inventor"]);
     const article = html => html.match(/<article class="inventor-card">[^]*?<\/article>/)[0];
     assert.equal(article(await visit('/inventor')), article(inventor));
-    assert.ok((await visit('/account/staff?view=support')).includes('Can I change my pickup time?'));
+    const openTickets = await visit('/account/staff?view=support');
+    assert.ok(openTickets.includes('Can I change my pickup time?'));
+    for (const id of ticketIds) assert.ok(openTickets.includes('id="ticket-' + id + '"'));
     assert.match(await visit('/account/staff'), /Test report/);
     assert.doesNotMatch(managerNav, /All Products|Orders Queue/);
     assert.match(await visit('/account/staff?view=support'), /ticket-photo/);

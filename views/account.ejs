@@ -253,7 +253,9 @@
       <div id="ticket-list">
       <% if (!customers.some(c => c.reports.some(matches))) { %><p>No <%= closed ? "closed" : "open" %> tickets.</p><% } %>
       <div class="<%= replying ? 'ticket-editor' : 'ticket-grid' %>">
-      <% for (const customer of customers) { for (const report of customer.reports.filter(matches).reverse()) { %>
+      <% const tickets = customers.flatMap(customer => customer.reports.filter(matches).map(report => ({ customer, report })));
+         tickets.sort((a, b) => (b.report.created || 0) - (a.report.created || 0));
+         for (const { customer, report } of tickets) { %>
         <form id="ticket-<%= report.id %>" class="account-panel" method="post">
           <header class="ticket-head">
             <% if (customer.hasPhoto) { %>
@@ -290,7 +292,7 @@
           <button class="invalid-ticket" name="action" value="invalid">Invalid</button>
           <% } %>
         </form>
-      <% } } %>
+      <% } %>
       </div>
       </div>
     <% } %>
@@ -477,7 +479,14 @@
       <a href="/account/support?view=tickets">View tickets <span aria-hidden="true">→</span></a>
     </div>
     <form method="post" enctype="multipart/form-data" class="account-panel">
-      <label>Order reference (optional)<input name="reference" maxlength="100" value="<%= typeof supportReference === 'string' ? supportReference : '' %>"></label>
+      <label>Order reference (optional)
+        <select name="reference">
+          <option value="">No order linked</option>
+          <% for (const order of supportOrders) { %>
+            <option value="<%= order.reference %>" <%= order.reference === supportReference ? "selected" : "" %>><%= order.reference %></option>
+          <% } %>
+        </select>
+      </label>
       <label>Issue<select name="issue"><% for (const issue of ticketIssues) { %><option <%= issue === supportIssue ? "selected" : "" %>><%= issue %></option><% } %></select></label>
       <label>How can we help?<textarea name="details" maxlength="600" required><%= typeof supportText === "string" ? supportText : "" %></textarea></label>
       <label>Photo evidence (optional, JPEG or PNG up to 1 MB)<input type="file" accept="image/jpeg,image/png" name="photo"></label>

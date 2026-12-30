@@ -24,13 +24,16 @@ test("Demo login, role switching and isolated catalog", async t => {
     async function visit(path, body, status = 200, headers = {}) {
         const response = await fetch("http://127.0.0.1:" + server.address().port + path, {
             method: body ? "POST" : "GET", headers: { cookie, ...headers },
-            body: body && new URLSearchParams(body), redirect: "manual",
+            body: body instanceof FormData ? body : body && new URLSearchParams(body), redirect: "manual",
         });
         if (path.startsWith("/account/login?")) {
             assert.equal(response.headers.get("referrer-policy"), "same-origin");
         }
         if (path === "/account/logout" && status === 303) assert.equal(response.headers.get("location"), "/");
         if (path === "/account/login" && status === 303) assert.equal(response.headers.get("location"), "/home");
+        if (path === "/account/support" && status === 303) {
+            assert.match(response.headers.get("location"), /^\/account\/support\?view=tickets&saved=1#ticket-[a-f0-9]{24}$/);
+        }
         const html = await response.text();
         assert.equal(response.status, status, path + html.slice(0, 350));
         if (response.headers.has("set-cookie")) cookie = response.headers.get("set-cookie").split(";")[0];
@@ -104,12 +107,21 @@ test("Demo login, role switching and isolated catalog", async t => {
     const customerHome = await visit("/home");
     assert.match(customerHome, /Find your favourites/);
     assert.equal(customerHome.match(/Raise a Ticket/g)?.length, 1);
-    await visit("/account/support", { issue: "General enquiry", details: "Weekend pickup hours" }, 303, browser);
+    const ticketForm = new FormData();
+    ticketForm.set("reference", "");
+    ticketForm.set("issue", "General enquiry");
+    ticketForm.set("details", "Weekend pickup hours");
+    ticketForm.set("photo", new Blob([]), "");
+    await visit("/account/support", ticketForm, 303, browser);
+    const receipt = await visit("/account/support?view=tickets&saved=1");
+    assert.match(receipt, /Ticket sent to the store manager[^]*Weekend pickup hours/);
     await visit("/account/login", { role: "staff" }, 303, browser);
     const queue = "/account/staff?view=support";
     const tickets = await visit(queue);
     assert.match(tickets, /Weekend pickup hours/);
     const report = tickets.match(/Weekend pickup hours[^]*?name="report" value="([a-f0-9]+)"/)[1];
+    assert.ok(receipt.includes('id="ticket-' + report + '"'));
+    assert.match(tickets, /Open tickets[^]*Akshay[^]*Weekend pickup hours/);
     for (const name of ["Vaishali Patil","Pranav Joshi","Mrunal Kulkarni","Nilesh More","Kavita Iyer"]) assert.ok(tickets.includes(name));
     const replyPage = queue + "&detail=" + report;
     assert.match(await visit(replyPage), /Weekend pickup hours[^]*name="reply"/);

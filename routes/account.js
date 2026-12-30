@@ -287,6 +287,9 @@ async function render(req, res, message = "") {
     const ops = page === "staff" ? await staffOps.overview(section, customers, selected && scope, orders) : null;
     if (page === "support") {
         res.locals.ticketIssues = ticketIssues;
+        if (req.query.view !== "tickets") {
+            res.locals.supportOrders = await Order.find({ account: member._id }).select("reference").sort("-createdAt").lean();
+        }
         res.locals.supportIssue = req.body?.issue;
         res.locals.supportText = req.body?.details;
         res.locals.supportReference = req.body?.reference ?? req.query.reference;
@@ -491,11 +494,12 @@ router.post("/:page", async (req, res, next) => {
             }
             break;
         }
-        case "support":
+        case "support": {
             if (!ticketIssues.includes(b.issue) || !field(b.details)) return fail("Select an issue and describe it.");
-            if (field(b.reference) && !await Order.exists({ reference: field(b.reference), account: member._id })) return fail("Check your order reference.");
-            await evidence.save(member, { reference: field(b.reference), issue: b.issue, details: field(b.details, 600), created: new Date(), resolved: false }, req.photo);
-            return res.redirect(303, "/account/support?saved=1");
+            if (field(b.reference) && !await Order.exists({ reference: field(b.reference), account: member._id })) return fail("Ticket not sent. Choose one of your orders or leave the order unlinked.");
+            const ticketId = await evidence.save(member, { reference: field(b.reference), issue: b.issue, details: field(b.details, 600), created: new Date(), resolved: false }, req.photo);
+            return res.redirect(303, "/account/support?view=tickets&saved=1#ticket-" + ticketId);
+        }
         case "staff": {
             const detail = req.query.detail;
             if (detail !== undefined) {
