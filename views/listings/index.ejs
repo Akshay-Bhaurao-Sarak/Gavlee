@@ -67,6 +67,7 @@
             <a href="/listings/<%= listing._id %>/edit" class="btn btn-info edit-product">Edit Product</a>
             <% } else { %>
             <button type="button" class="btn btn-success cart-add-button" <%= stock ? "" : "disabled" %> data-id="<%= listing._id %>" data-title="<%= listing.title %>" data-image="<%= listing.image %>" data-price="<%= cardFlavours.length ? cardFlavours[0].price : listing.price %>">Add to cart</button>
+            <small role="alert" class="cart-feedback"></small>
             <div class="listing-quantity-picker" aria-label="Choose quantity">
               <span>Quantity</span>
               <div class="quantity-stepper">
@@ -223,7 +224,18 @@
             cart.push({ id, title, image, flavour, price, quantity });
           }
 
-          localStorage.setItem(cartKey, JSON.stringify(cart));
+          const feedback = card.querySelector(".cart-feedback");
+          if (cart.length > 50) {
+            feedback.textContent = "Your cart is full. Remove an item first.";
+            return;
+          }
+          try {
+            localStorage.setItem(cartKey, JSON.stringify(cart));
+            feedback.textContent = "";
+          } catch {
+            feedback.textContent = "Could not save the cart. Check browser storage.";
+            return;
+          }
           syncCart();
         };
         select?.addEventListener("change", syncCart);

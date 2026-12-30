@@ -3,7 +3,8 @@
 const base="/manage/"+section;
 const path=(i)=>base+"?tab="+i+(section==="shifts"?"&day="+day:section==="payroll"?"&month="+month:"");
 const staffProfile=section==="staff" && person && tab!==2;
-const available=people.filter(p=>p.active && p.joined<=day);
+const available=people.filter(p=>p.joined<=day && (p.active ||
+    (section==="shifts" && tab===0 && ledger(p).days.some(row=>row.date===day))));
 %>
 <main class="workdesk">
  <header><p class="home-kicker"><%= config.name || "GAVLEE" %> · STORE MANAGEMENT</p>

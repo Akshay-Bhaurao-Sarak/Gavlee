@@ -162,11 +162,16 @@ async function update(req, res) {
         return result.modifiedCount ? 303 : 409;
     }
     const order = await Order.findOne({ reference, status: { $in: active } });
+    const queueForm = b.action === "queue";
     if (!order || (b.status !== order.status && b.status !== nextStatus(order))) return 409;
-    const rider = typeof b.rider === "string" ? b.rider.trim().slice(0, 80) : order.rider;
-    if (b.status === "out for delivery" && !rider) return 400;
+    if (queueForm && (b.orderId !== order.id || b.previousStatus !== order.status ||
+        b.previousRider !== (order.rider || ""))) return 409;
+    const pickup = order.fulfillment === "pickup";
+    const rider = !pickup && typeof b.rider === "string" ? b.rider.trim() : order.rider || "";
+    if (rider.length > 80 || (b.status === "out for delivery" && !rider)) return 400;
+    if (b.status === order.status && rider === (order.rider || "")) return 422;
     const result = await Order.updateOne({ _id: order._id, status: order.status, rider: order.rider ?? null },
-        { status: b.status, rider: order.fulfillment === "pickup" ? undefined : rider });
-    return result.matchedCount ? 303 : 409;
+        { status: b.status, ...(pickup ? {} : { rider }) });
+    return result.modifiedCount ? 303 : 409;
 }
 module.exports = { active, overview, update };

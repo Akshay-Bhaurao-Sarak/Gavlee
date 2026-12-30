@@ -18,10 +18,21 @@
         const fields = button.form.querySelector("fieldset");
         function edit(active) {
             button.parentElement.hidden = active;
+            // Hidden submit buttons can still be triggered by Enter in a text field.
+            for (const action of button.parentElement.querySelectorAll("button[name=action]")) action.disabled = active;
             fields.disabled = fields.hidden = !active;
             if (active) fields.querySelector("input").focus();
-            else button.focus();
+            else {
+                button.form.reset();
+                button.focus();
+            }
         }
+        fields.addEventListener("keydown", event => {
+            if (event.key === "Enter" && event.target.tagName === "INPUT" && !event.defaultPrevented && !event.isComposing) {
+                event.preventDefault();
+                button.form.requestSubmit(fields.querySelector("button:not([type=button])"));
+            }
+        });
         button.onclick = () => edit(true);
         fields.querySelector("[data-cancel]").onclick = () => edit(false);
     }

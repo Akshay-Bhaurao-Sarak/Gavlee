@@ -180,6 +180,8 @@ async function page(req, res) {
     events,
     history,
     saved: req.query.saved === "1",
+    currentDay: today(),
+    updatedEmployee: req.query.saved === "1" ? req.query.updated : null,
   });
 }
 router.use(async (req, res, next) => {
@@ -309,7 +311,11 @@ router.post("/:section", async (req, res) => {
     }
     if (action === "notice")
       config.notices.unshift({ text: text.parse(b.text), at: new Date() });
-    if (action === "remove") config.notices.id(id.parse(b.id))?.deleteOne();
+    if (action === "remove") {
+      const notice = config.notices.id(id.parse(b.id));
+      check(notice, "This notice has already been removed.");
+      notice.deleteOne();
+    }
     if (action === "permissions") {
       target = z.enum(roles).parse(b.role);
       if (!config.permissions) config.permissions = {};
@@ -327,7 +333,12 @@ router.post("/:section", async (req, res) => {
       config.holidays.push({ date: day, label: text.parse(b.label) });
       params.set("day", day);
     }
-    if (action === "cancel") config.holidays.id(id.parse(b.id))?.deleteOne();
+    if (action === "cancel") {
+      const holiday = config.holidays.id(id.parse(b.id));
+      check(holiday, "This holiday has already been removed.");
+      params.set("day", holiday.date);
+      holiday.deleteOne();
+    }
     await config.save();
   } else {
     person =
@@ -472,7 +483,10 @@ router.post("/:section", async (req, res) => {
   }
   await audit(res, section + " · " + action, target);
   if (pin) return res.render("staffPin", { person, pin });
-  res.redirect(303, "/manage/" + section + "?" + params);
+  const returnToEmployee = person && ((section === "shifts" && tab < 2) || section === "payroll");
+  if (returnToEmployee) params.set("updated", person.id);
+  const anchor = returnToEmployee ? "#employee-" + person.id : "";
+  res.redirect(303, "/manage/" + section + "?" + params + anchor);
 });
 const team = express.Router();
 const token = (req) =>

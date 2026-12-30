@@ -1,13 +1,17 @@
-<h2>Urgent perishables</h2>
-<p>Review batches expiring within 48 hours for a flash discount. Expired stock is excluded from sales.</p>
-<% if (!inventory.urgent.length) { %><p>No urgent batches.</p><% } %>
-<% for (const lot of inventory.urgent) { %>
-  <p><a href="/listings/<%= lot.product %>/edit#batches"><%= lot.title %> · <%= lot.code %></a>
-    · <%= lot.units %> units · <strong><%= lot.key <= Date.now() ? "Expired" : "Use by" %>
-    <%= new Date(lot.key).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) %></strong></p>
-<% } %>
-<h2>Low stock</h2>
-<% if (!inventory.low.length) { %><p>All products have more than 5 units available.</p><% } %>
-<% for (const item of inventory.low) { %>
-  <p><a href="/listings/<%= item.id %>/edit#batches"><%= item.title %></a> · <%= item.key %> available</p>
-<% } %>
+<details class="stock-summary" id="expiry-alerts">
+  <summary>Expiry alerts <span class="sheet-tag <%= inventory.urgent.length ? 'sheet-low' : '' %>"><%= inventory.urgent.length %></span></summary>
+  <% if (!inventory.urgent.length) { %><p>No expired batches or batches due in the next 48 hours.</p><% } %>
+  <% for (const lot of inventory.urgent) { %>
+    <a href="/listings/<%= lot.product %>/edit#batches">
+      <%= lot.title %> · <%= lot.code %>
+      <small><%= lot.units %> units · <%= lot.key <= Date.now() ? "Expired" : "Use by" %> <%= new Date(lot.key).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) %></small>
+    </a>
+  <% } %>
+</details>
+<details class="stock-summary" id="low-stock">
+  <summary>Low stock <span class="sheet-tag <%= inventory.low.length ? 'sheet-low' : '' %>"><%= inventory.low.length %></span></summary>
+  <% if (!inventory.low.length) { %><p>All products have more than 5 units available.</p><% } %>
+  <% for (const item of inventory.low) { %>
+    <a href="/listings/<%= item.id %>/edit#batches"><%= item.title %><small><%= item.key %> available</small></a>
+  <% } %>
+</details>

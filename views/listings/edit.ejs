@@ -20,6 +20,9 @@
     </div>
 
     <% if (member?.isStaff) { %>
+      <div id="stock-level">
+        <% if (typeof notice !== "undefined" && notice === "Stock level saved.") { %><p class="queue-result" role="status"><%= notice %></p><% } %>
+      </div>
       <form method="POST" action="/listings/<%= listing._id %>/stock" class="new-product-form">
         <div class="new-product-field">
           <label for="product-stock" class="form-label">Total units including dated batches</label>
@@ -29,7 +32,23 @@
         <button class="btn btn-success" type="submit">Update stock</button>
       </form>
       <section class="my-4 stock-batch-section">
-        <h3 id="batches">Stock batches</h3>
+        <h3 id="batches"><%= listing.title %> · Stock batches</h3>
+        <a href="/account/staff?view=inventory">← Inventory &amp; Batches</a>
+        <% if (typeof notice !== "undefined" && notice !== "Stock level saved.") { %><p class="queue-result" role="status"><%= notice %></p><% } %>
+        <% if (typeof metrics !== "undefined") { %>
+          <dl class="batch-metrics">
+            <% for (const [label, value] of [
+              ["Average daily sales", metrics.daily], ["3-day demand", metrics.demand],
+              ["Suggested reorder", metrics.reorder], ["At risk of expiry", metrics.risk],
+              ["Reserved for payment", metrics.reserved], ["Queued for fulfilment", metrics.queued],
+              ["Expired on hand", metrics.expired], ["Discarded to date", metrics.discarded]
+            ]) { %>
+              <div><dt><%= label %></dt><dd><%= value %></dd></div>
+            <% } %>
+          </dl>
+          <p>Quantities in stock units. Forecasts use completed orders placed over the last 14 full days. Suggested orders account for available stock and expiry risk.</p>
+          <% if (listing.stockHolds?.length) { %><p role="status">Stock changes are locked while payment reservations are pending.</p><% } %>
+        <% } %>
         <p><%= availableStock(listing) %> available · <%= listing.stock - listing.batches.reduce((sum, b) => sum + b.units, 0) %> undated</p>
         <% for (const batch of listing.batches) { if (!batch.units) continue; %>
           <form method="post" action="/listings/<%= listing.id %>/batches" class="mb-2">

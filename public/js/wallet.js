@@ -38,7 +38,7 @@
                     sequence: method === "upi" ? ["block.upi", "block.card"] : ["block.card", "block.upi"],
                     preferences: { show_default_blocks: false },
                 } },
-                modal: { ondismiss: () => { button.disabled = false; } },
+                modal: { ondismiss: () => show("Checkout closed. If you paid, check your balance before retrying.") },
                 handler: async payment => {
                     try {
                         await post("verify", payment);
@@ -47,6 +47,10 @@
                         show("Payment unconfirmed. Keep ID " + payment.razorpay_payment_id + " and check your balance before retrying.");
                     }
                 },
+            });
+            checkout.on?.("payment.failed", () => {
+                status.hidden = false;
+                status.textContent = "Payment failed. Your balance has not been updated.";
             });
             checkout.open();
         } catch (error) { show(error.message); }

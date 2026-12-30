@@ -1,0 +1,28 @@
+<% layout("/layouts/boilerplate") %>
+<main class="account-page">
+  <p class="home-kicker">GAVLEE</p>
+  <% if (privacy) { %>
+    <h1>How Gavlee uses your information</h1>
+    <% if (demo) { %><p class="account-panel">This is a shared demonstration store. Use fictional details and sample photos. Other visitors can switch roles and see store records.</p><% } %>
+    <section class="account-panel">
+      <h2>Accounts and orders</h2>
+      <p>Gavlee uses your contact details, address and order history to manage purchases, deliveries and milk subscriptions. Store managers can see order details, support messages and attached photos.</p>
+      <h2>On this device</h2>
+      <p>Cookies keep you signed in. The cart and a guest’s saved address can remain in browser storage after you leave. Clear site data on a shared device after checkout.</p>
+      <h2>Connected services</h2>
+      <p>Map and address services may receive location searches or coordinates. Razorpay handles online payments. Gavlee stores payment references to check their status.</p>
+    </section>
+  <% } else { %>
+    <h1>Ordering guide</h1>
+    <section class="account-panel">
+      <h2>Delivery and pickup</h2>
+      <p>Store pickup is available when every item in your cart supports it. For delivery, confirm the address and check the shipping charge and total before placing your order.</p>
+      <h2>After checkout</h2>
+      <p>Keep your order reference for pickup or delivery questions. If a payment is uncertain, check your order and payment history before paying again.</p>
+      <% if (member && !manager && !preview) { %>
+        <a href="/account/orders">My Orders</a> · <a href="/account/support">Raise a ticket</a>
+      <% } %>
+    </section>
+  <% } %>
+  <a href="/home">Return home</a>
+</main>

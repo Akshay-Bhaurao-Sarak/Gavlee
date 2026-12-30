@@ -7,6 +7,7 @@ const Order = require("../models/order");
 const MilkCashback = require("../models/milkCashback");
 const milkJobs = require("../jobs/milk");
 const Listing = require("../models/listing");
+const planner = require("../utils/planning");
 
 const { addressFrom, LocationError } = require("../utils/location");
 const staffOps = require("./staff");
@@ -182,6 +183,7 @@ async function verify(req, res, fail) {
     return res.redirect(303, user.isStaff ? "/home" : "/account/orders");
 }
 
+const ticketIssues = ["General enquiry", "Missed delivery", "Spoiled milk", "Missing crate", "Wrong item", "Other"];
 const pages = {
     forgot: "Forgot password", reset: "Reset password", verify: "Verify your email",
     login: "Log In", signup: "Create Account", track: "Track Delivery",
@@ -224,6 +226,17 @@ async function render(req, res, message = "") {
     const section = page === "staff" ? req.query.view || "" : "";
     if (typeof section !== "string" || (section && !Object.hasOwn(req.app.locals.staffLinks, section))) return res.sendStatus(404);
     const show = key => page === "staff" && (!section || section === key);
+    const { after, stock = "" } = req.query;
+    if (section === "inventory") {
+        if (after !== undefined && (typeof after !== "string" || !/^[a-f0-9]{24}$/i.test(after))) return res.sendStatus(400);
+        if (typeof stock !== "string" || (stock && !Object.hasOwn(planner.filters, stock))) return res.sendStatus(400);
+    }
+    const planning = show("inventory") ? await planner.plan() : [];
+    const stockView = section === "inventory" ? planner.overview(planning, stock, after) : null;
+    const shelfLife = require("../utils/demoShelfLife");
+    if (stockView && req.query.partial === "stock") {
+        return res.render("includes/stockQueue", { stockView, shelfLife });
+    }
     const closed = section === "support" && req.query.state === "closed";
     const detail = ["milk", "payments", "support"].includes(section) ? req.query.detail : undefined;
     if (detail !== undefined && (typeof detail !== "string" || !/^[a-f0-9]{24}$/.test(detail))) return res.sendStatus(400);
@@ -253,21 +266,38 @@ async function render(req, res, message = "") {
             if (order.address) order.address = order.address.replace(/^Demo House(?=,|$)/, defaultHome.address);
         }
     }
+    if (show("support") && res.app.locals.transactions) {
+        const references = customers.flatMap(c => c.reports.filter(r => !r.resolved && r.reference).map(r => r.reference));
+        const eligible = references.length ? await Order.find({ reference: { $in: references },
+            status: "completed", remedy: null, total: { $gt: 0 } }).select("account reference").lean() : [];
+        res.locals.remedies = new Map(eligible.map(order => [order.reference, String(order.account)]));
+    }
     const milkQuote = page === "milk" && req.app.locals.milkEnabled ? await milkJobs.quote() : null;
     const credits = page === "wallet" ? await MilkCashback.find({ account: member._id }).sort("-month").limit(12) : [];
     const inventory = page === "staff" ? require("../utils/catalog").alerts() : null;
-    const planning = show("inventory") ? await require("../utils/planning").plan() : [];
     const review = show("payments") && (!section || selected) ? await Order.find({ ...scope,
         $or: [{ status: "pending", createdAt: { $lt: new Date(Date.now() - 30 * 60000) } },
             { status: "payment-review" }],
     }).sort({ status: 1, createdAt: 1 }).select("refundState refundId status reference total createdAt razorpayOrderId paymentMethod").lean() : [];
-    const after = req.query.after;
-    if (section === "inventory" && after !== undefined && (typeof after !== "string" || !/^[a-f0-9]{24}$/i.test(after))) return res.sendStatus(400);
-    const stockRows = section === "inventory" ? await Listing.find(after ? { _id: { $gt: after } } : {})
-        .select("title stock batches hidden").sort({ _id: 1 }).limit(41).lean() : [];
+    if (req.method === "GET" && show("inventory") && typeof req.query.updated === "string" && /^[a-f0-9]{24}$/.test(req.query.updated)) {
+        const changed = orders.find(order => order.id === req.query.updated) ||
+            await Order.findOne({ _id: req.query.updated, status: "completed" }).select("reference status fulfillment");
+        if (changed) res.locals.queueUpdate = changed;
+    }
     const ops = page === "staff" ? await staffOps.overview(section, customers, selected && scope, orders) : null;
+    if (page === "support") {
+        res.locals.ticketIssues = ticketIssues;
+        res.locals.supportIssue = req.body?.issue;
+        res.locals.supportText = req.body?.details;
+        res.locals.supportReference = req.body?.reference ?? req.query.reference;
+    }
+    if (section === "support" && req.method === "GET") {
+        message = new Map([["resolve","Ticket moved to Closed tickets."], ["invalid","Ticket marked invalid and moved to Closed tickets."],
+            ["reply","Reply sent."], ["reopen","Ticket reopened."], ["credit","Wallet credited. Ticket closed."],
+            ["replace","Replacement order created. Ticket closed."]]).get(req.query.result) || message;
+    }
     const viewTickets = page === "support" && req.query.view === "tickets";
-    res.render("account", { viewTickets, shelfLife: require("../utils/demoShelfLife"), closed, payments, selected, offset, detail, stockRows, section, ops, planning, review, inventory, page, title: viewTickets ? "My tickets" : req.app.locals.staffLinks[section] || res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
+    res.render("account", { staffActive: staffOps.active, viewTickets, shelfLife, closed, payments, selected, offset, detail, stockView, section, ops, planning, review, inventory, page, title: viewTickets ? "My tickets" : req.app.locals.staffLinks[section] || res.locals.loginTitle || pages[page], message, orders, customers, milkQuote, credits });
 }
 router.get("/staff/alerts", (req, res) => {
     res.render("includes/stockAlerts", { inventory: require("../utils/catalog").alerts() });
@@ -312,11 +342,16 @@ router.post("/reorder", async (req, res) => {
     if (order.milkDay) return res.status(409).json({ error: "Manage morning deliveries under Milk Subscriptions." });
     const products = await Listing.find({ hidden: { $ne: true }, _id: { $in: order.items.map(item => item.listing) } });
     const cart = [];
+    const totals = new Map();
     for (const item of order.items) {
         const product = products.find(p => p._id.equals(item.listing));
         const option = item.flavour && product?.getFlavourOptions().find(o => o.name === item.flavour);
         const price = Number(item.flavour ? option?.price : product?.price);
         if (!product || !Number.isFinite(price)) return res.status(409).json({ error: item.title + " is no longer available." });
+        const quantity = (totals.get(product.id) || 0) + item.quantity;
+        totals.set(product.id, quantity);
+        if (quantity > require("../utils/catalog").available(product))
+            return res.status(409).json({ error: product.title + " has insufficient stock. Choose a smaller quantity from Products." });
         cart.push({ id: product.id, title: product.title, image: product.image, flavour: item.flavour || "", price, quantity: item.quantity });
     }
     res.json(cart);
@@ -392,7 +427,7 @@ router.post("/:page", async (req, res, next) => {
                 const error = await updateAddress(member, b);
                 if (error) return fail(error);
                 await member.save();
-                return res.redirect(303, "/account/profile?saved=1");
+                return res.redirect(303, "/account/profile?saved=1#profile-addresses");
             }
             if (b.accountSection === "details") {
                 if (!name) return fail("Enter your name.");
@@ -457,7 +492,7 @@ router.post("/:page", async (req, res, next) => {
             break;
         }
         case "support":
-            if (!["General enquiry", "Missed delivery", "Spoiled milk", "Missing crate", "Wrong item", "Other"].includes(b.issue) || !field(b.details)) return fail("Select an issue and describe it.");
+            if (!ticketIssues.includes(b.issue) || !field(b.details)) return fail("Select an issue and describe it.");
             if (field(b.reference) && !await Order.exists({ reference: field(b.reference), account: member._id })) return fail("Check your order reference.");
             await evidence.save(member, { reference: field(b.reference), issue: b.issue, details: field(b.details, 600), created: new Date(), resolved: false }, req.photo);
             return res.redirect(303, "/account/support?saved=1");
@@ -472,10 +507,33 @@ router.post("/:page", async (req, res, next) => {
                 } else if (req.query.view === "support" && detail !== b.report) return res.sendStatus(403);
                 else if (req.query.view === "milk" && detail !== b.customer) return res.sendStatus(403);
             }
+            if (b.action === "queue") {
+                if (b.report || typeof b.orderId !== "string" || !/^[a-f0-9]{24}$/.test(b.orderId) ||
+                    !["inventory", undefined].includes(req.query.view)) return res.sendStatus(400);
+                const status = await staffOps.update(req, res);
+                const params = new URLSearchParams({ view: "inventory" });
+                if (Object.hasOwn(planner.filters, req.query.stock)) params.set("stock", req.query.stock);
+                if (/^[a-f0-9]{24}$/.test(req.query.after)) params.set("after", req.query.after);
+                if (status === 303) {
+                    params.set("updated", b.orderId);
+                    const anchor = b.status === "completed" ? "queue" : "order-" + b.orderId;
+                    return res.redirect(303, "/account/staff?" + params + "#" + anchor);
+                }
+                res.locals.queueError = {
+                    id: b.orderId,
+                    message: status === 422 ? "Rider unchanged. Enter a different name or advance the order." :
+                        status === 400 ? "Enter a rider name (up to 80 characters) before dispatch." :
+                        "This order changed. Review the latest queue before trying again.",
+                };
+                return render(req, res.status(status));
+            }
             const status = await staffOps.update(req, res);
             if (status !== 303) return res.status(status).send(status === 502 ? "Verify the refund in Razorpay before taking further action." :
                 "Action unavailable. Check the latest order, stock, payment or delivery window.");
-            if (req.query.view === "support") return res.redirect(303, "/account/staff?view=support" + (["reply", "reopen"].includes(b.action) ? "#ticket-" + b.report : ""));
+            if (req.query.view === "support") {
+                const target = ["reopen", "reply"].includes(b.action) ? "#ticket-" + b.report : "";
+                return res.redirect(303, "/account/staff?view=support&result=" + b.action + target);
+            }
             const view = Object.hasOwn(req.app.locals.staffLinks, req.query.view) ? "&view=" + req.query.view : "";
             return res.redirect(303, "/account/staff?saved=1" + view + (detail ? "&detail=" + detail : ""));
         }

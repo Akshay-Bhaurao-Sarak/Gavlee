@@ -10,10 +10,15 @@
 <% if(!eligible.length){ %><p>No eligible staff for this month. <a href="/manage/staff">Staff directory</a></p><% } %>
 <% if(tab===0){ %><p>Mark as paid only after transferring funds. This locks the month and records the payment without sending money.</p><% } %>
 <div class="work-grid">
-<% for(const p of eligible){const record=ledger(p); %><section>
+<% for(const p of eligible){const record=ledger(p); %><section id="employee-<%= p.id %>">
+<% if(updatedEmployee===p.id){ %><p role="status">Payroll updated for <%= p.name %>.</p><% } %>
 <% if(tab===0){ %>
 <%- include("slip",{p,record}) %>
-<% if(!record.paid&&calculate(p,record).net>0){ %>
+<% if(!record.paid && month>currentDay.slice(0,7)){ %>
+<p>Future month · Payment opens in <%= month %>.</p>
+<% }else if(!record.paid && record.days.some(d=>d.leave==="Pending")){ %>
+<a href="/manage/shifts?tab=2&amp;day=<%= month %>-01">Review pending leave before paying</a>
+<% }else if(!record.paid&&calculate(p,record).net>0){ %>
 <form method="post"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="month" value="<%= month %>"><input type="hidden" name="net" value="<%= calculate(p,record).net %>">
 <label>Payment method<select name="mode" required><option value="">Choose method</option><option>UPI</option><option>Cash</option><option>Bank transfer</option></select></label>
 <label class="work-check"><input type="checkbox" required>Payment completed</label>

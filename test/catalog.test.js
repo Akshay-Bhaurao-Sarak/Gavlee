@@ -48,3 +48,41 @@ test("reorder estimates exclude expired lots and apply FEFO across consecutive d
     assert.equal(result.reorder, 0);
     assert.equal(estimate({stock: 2, batches: []}, 28, now).reorder, 4);
 });
+
+test("inventory cards count distinct products across pages and exclude expired units", () => {
+    const { estimate, overview } = require("../utils/planning");
+    const now = Date.now();
+    const mixed = estimate({stock: 6, batches: [{units: 4, expiresAt: new Date(now)}]}, 28, now);
+    assert.equal(mixed.expired, 4);
+    assert.equal(mixed.available, 2);
+    assert.equal(mixed.demand, 6);
+    const rows = Array.from({length: 42}, (_, index) => ({
+        ...mixed, id: String(index).padStart(2, "0"), soon: index === 41,
+    }));
+    const first = overview(rows, "reorder");
+    assert.equal(first.rows.length, 40);
+    assert.equal(first.more, true);
+    assert.deepEqual(first.counts, {available:42, soon:1, expired:42, reorder:42, low:42});
+    assert.equal(overview(rows, "expired", "39").rows.length, 2);
+    assert.equal(overview(rows, "soon").rows[0].id, "41");
+});
+
+test("Manage separates pending holds from queued units across flavours", async t => {
+    const Order = require("../models/order");
+    const { details } = require("../utils/planning");
+    const product = { _id: "milk", stock: 5, stockHolds: ["hold"], batches: [], discarded: 2 };
+    t.mock.method(Order, "aggregate", async () => [{ _id: "milk", sold: 14 }]);
+    t.mock.method(Order, "find", query => {
+        assert.deepEqual(query.$or[1]._id.$in, ["hold"]);
+        return { select: () => ({ lean: async () => [
+            {status: "pending", items: [{listing:"milk", quantity:1.5}, {listing:"curd", quantity:2}]},
+            {status: "placed", items: [{listing:"milk", quantity:1}, {listing:"milk", quantity:2}]},
+        ] }) };
+    });
+    const result = await details(product, ["placed"]);
+    assert.equal(result.queued, 3);
+    assert.equal(result.reserved, 1.5);
+    assert.equal(result.discarded, 2);
+    assert.equal(result.daily, 1);
+    assert.equal(result.available, 5);
+});

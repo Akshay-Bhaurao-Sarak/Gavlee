@@ -171,7 +171,8 @@ test("Demo login, role switching and isolated catalog", async t => {
         }
     });
     const inventory = await visit("/account/staff?view=inventory");
-    assert.match(inventory, /Date of manufacturing[^]*COW MILK[^]*30 December 2026[^]*1 January 2027/);
+    assert.match(inventory, /Available stock[^]*Expiring soon[^]*Reorder required[^]*Expired stock[^]*Suggested reorder/);
+    assert.match(inventory, /COW MILK[^]*Made 30 December 2026[^]*1 January 2027[^]*Manage batches for COW MILK/);
     assert.match(inventory, /AMARAKHAND[^]*28 February 2027/);
     const settings = await visit("/manage/settings");
     assert.equal((settings.match(/<input readonly/g) || []).length, 5);

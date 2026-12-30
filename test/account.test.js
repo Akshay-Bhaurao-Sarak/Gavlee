@@ -97,12 +97,14 @@ test("Guest, customer and staff account flows", async t => {
     assert.doesNotMatch(await visit('/home'), /Store Dashboard/);
     assert.match(await visit('/inventor'), /Milk Subscriptions/);
     for (const page of ['orders', 'milk', 'wallet', 'profile', 'support']) assert.match(await visit('/account/'+page), /Log Out/);
+    assert.match(await visit('/privacy'), /How Gavlee uses your information/);
+    assert.match(await visit('/terms'), /Ordering guide/);
     assert.match(await visit('/home'), /Pune, India/);
     await visit('/account/addresses', null, 302);
     assert.equal(destination, '/account/profile#profile-addresses');
     assert.ok((await visit('/account/milk')).includes('href="/account/profile#profile-addresses"'));
     await visit('/account/profile', {accountSection: 'address', label: 'Office', ...home, gate: 'Gate 7'}, 303);
-    assert.equal(destination, '/account/profile?saved=1');
+    assert.equal(destination, '/account/profile?saved=1#profile-addresses');
     const profilePage = await visit('/account/profile');
     assert.match(profilePage, /id="profile-addresses"[\s\S]*Office/);
     assert.match(profilePage, /GAVLEE MEMBER PROFILE/);
@@ -170,7 +172,8 @@ test("Guest, customer and staff account flows", async t => {
     await visit(stockPath, { previous: 3, stock: 100 }, 403);
     const body = {items: [{id: item.id, quantity: 1, fulfillment: 'delivery'}], ...home, paymentMethod: 'cod'};
     await visit('/orders', { ...body, location: 'London' }, 422);
-    await visit('/orders', { items: [{ id: item.id, quantity: 1, fulfillment: 'pickup' }], paymentMethod: 'pay-at-store' }, 201);
+    const pickup = JSON.parse(await visit('/orders', { items: [{ id: item.id, quantity: 1, fulfillment: 'pickup' }], paymentMethod: 'pay-at-store' }, 201));
+    assert.equal(JSON.parse(await visit('/cart/pickup-availability',{ids:[item.id], includePrices:true}))[0].available, 3);
     assert.doesNotMatch(await visit('/home'), /Track Delivery/);
     await visit('/account/track', null, 302);
     const single = JSON.parse(await visit('/orders', { ...body, destination: 'new', address: 'Sample office' }, 201));
@@ -186,6 +189,9 @@ test("Guest, customer and staff account flows", async t => {
     assert.doesNotMatch(await visit('/cart'), /name="destination" value="drop"/);
     assert.match(await visit('/account/orders'), new RegExp(reference));
     assert.equal(JSON.parse(await visit('/account/reorder', {reference}))[0].price, 40);
+    assert.ok((await visit('/account/support?reference=' + reference)).includes('value="' + reference + '"'));
+    const draft = await visit('/account/support', {reference:'missing', issue:'Wrong item', details:'Keep this draft'}, 400);
+    assert.match(draft, /selected>Wrong item[^]*Keep this draft/);
     await visit('/account/logout', {}, 303);
     await visit('/account/orders', null, 302);
     const guest = JSON.parse(await visit('/orders', body, 201));
@@ -240,10 +246,33 @@ test("Guest, customer and staff account flows", async t => {
         await visit('/account/staff?view=' + section);
     }
     await visit('/account/staff', {reference, status: 'completed'}, 409);
+    const inventoryPath = "/account/staff?view=inventory&stock=low";
+    const savedOrder = await require("../models/order").findOne({reference});
+    const form = {action:"queue", orderId:savedOrder.id, reference, previousStatus:"placed", previousRider:"", status:"placed"};
+    assert.match(await visit(inventoryPath, form, 422), /Rider unchanged/);
+    await visit(inventoryPath, {...form, rider:"Test Rider"}, 303);
+    assert.ok(destination.endsWith("#order-" + savedOrder.id));
+    assert.match(await visit(destination), /Order updated · pending · Rider: Test Rider/);
+    assert.match(await visit(inventoryPath, {...form, rider:"Stale"}, 409), /This order changed/);
+    assert.match(await visit("/account/track"), /Assigned rider · Test Rider/);
     for (const status of ['preparing', 'packed', 'out for delivery', 'completed']) {
-        await visit('/account/staff', {reference, status, rider: 'Test Rider'}, 303);
+        const change = {...form, status, previousRider:"Test Rider", rider:"Test Rider"};
+        if (status === "out for delivery") assert.match(await visit(inventoryPath, {...change, rider:""}, 400), /before dispatch/);
+        await visit(inventoryPath, change, 303);
+        assert.ok(destination.includes("stock=low"));
+        assert.ok(destination.endsWith(status === "completed" ? "#queue" : "#order-" + savedOrder.id));
+        assert.equal((await require("../models/order").findById(savedOrder.id)).status, status);
+        form.previousStatus = status;
     }
+    assert.match(await visit(destination), /marked as delivered/);
     assert.match(await visit('/account/orders'), /delivered/);
+    const pickupOrder = await require("../models/order").findOne({reference:pickup.reference});
+    let previousStatus = "placed";
+    for (const status of ["preparing","packed","ready for pickup","completed"]) {
+        await visit(inventoryPath, {action:"queue", orderId:pickupOrder.id, reference:pickup.reference, status, previousStatus, previousRider:""}, 303);
+        previousStatus = status;
+    }
+    assert.match(await visit(destination), /marked as picked up/);
     assert.doesNotMatch(await visit('/home'), /Track Delivery/);
 
     await t.test("staff restock and live alerts, cached pages and database-free suggestions", async () => {
@@ -290,8 +319,15 @@ test("Guest, customer and staff account flows", async t => {
         const expiry = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
         const batch = { action: "label", code: "PN-22", expiry, units: 2 };
         await visit(path + '/batches', batch, 303);
+        assert.ok(destination.endsWith("?updated=label#batches"));
+        assert.match(await visit(destination), /Expiry date assigned to existing stock/);
         await visit(path + '/batches', batch, 409);
         assert.match(await visit('/account/staff?view=inventory'), /edit#batches/);
+        const filtered = await visit('/account/staff?view=inventory&stock=soon&partial=stock');
+        assert.match(filtered, /stock-content[^]*Fresh Paneer/);
+        assert.doesNotMatch(filtered, /queue-actions/);
+        await visit('/account/staff?view=inventory&stock=invalid', null, 400);
+        assert.match(await visit(path + '/edit'), /Average daily sales[^]*Reserved for payment[^]*Queued for fulfilment[^]*Discarded to date[^]*PN-22/);
         const lot = (await Listing.findById(product.id)).batches.find(b => b.code === "PN-22");
         await visit(path + '/batches', { action: "discount", batch: lot.id, discountPercent: 20 }, 303);
         assert.equal((await Listing.findById(product.id)).batches.id(lot.id).discountPercent, 20);

@@ -173,6 +173,8 @@ test("Manager workspace and isolated employee login", async (t) => {
     end: "11:30",
     extra: "30",
   });
+  assert.match(await visit("/manage/shifts?day=" + later), /Future date/);
+  assert.match(await visit("/manage/payroll?month=" + later.slice(0,7)), /Payment opens/);
   const dailyLog = await visit("/manage/shifts?day=" + day);
   assert.match(dailyLog, /attendance-sheet[^]*workdays · 1<[^]*name="start" value="05:00"[^]*name="end" value="11:30"/);
   assert.doesNotMatch(dailyLog, />Work<|data-assigned/);

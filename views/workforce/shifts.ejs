@@ -1,5 +1,7 @@
 <form class="work-row" method="get"><input type="hidden" name="tab" value="<%= tab %>"><label>Work date · IST<input name="day" type="date" value="<%= day %>" required></label><button>Show</button></form>
 <% const holiday=config.holidays.find(h=>h.date===day);
+const future = day > currentDay;
+const canRequest = available.filter(p => !ledger(p).paid && !ledger(p).days.some(d => d.date === day && (d.status || d.leave)));
 const recorded=p=>ledger(p).days.find(d=>d.date===day)||{};
 const assigned=shift=>available.filter(p=>recorded(p).shift===shift&&recorded(p).leave!=="Approved"&&!["Absent","Leave"].includes(recorded(p).status)).length;
 if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
@@ -28,25 +30,26 @@ if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
     </tr></thead>
     <tbody>
     <% for(const p of available){
-        const row=recorded(p), form="attendance-"+p.id, paid=ledger(p).paid;
+        const row=recorded(p), form="attendance-"+p.id, paid=ledger(p).paid, locked=paid||future||!p.active;
         const status=row.leave==="Approved"?"Leave":row.status||"";
         const deliveries=p.basis==="Per delivery"||p.role==="Delivery rider"; %>
-      <tr>
+      <tr id="employee-<%= p.id %>">
         <th scope="row"><%= p.name %><small><%= monthName %> workdays · <%= workDays(p) %></small><small><%= row.shift %> <%= row.route %></small></th>
         <td><%= p.role %>
-          <% if(deliveries){ %><label>Deliveries<input form="<%= form %>" type="number" min="0" max="9999" name="deliveries" value="<%= row.deliveries||0 %>" <%= paid?"disabled":"" %>></label><% } %>
+          <% if(deliveries){ %><label>Deliveries<input form="<%= form %>" type="number" min="0" max="9999" name="deliveries" value="<%= row.deliveries||0 %>" <%= locked?"disabled":"" %>></label><% } %>
         </td>
-        <td><select form="<%= form %>" name="status" aria-label="Status for <%= p.name %>" required <%= paid?"disabled":"" %>>
+        <td><select form="<%= form %>" name="status" aria-label="Status for <%= p.name %>" required <%= locked?"disabled":"" %>>
           <option disabled value="" <%= !status?"selected":"" %>>Select</option>
           <% for(const option of ["Present","Late","Half-day","Absent","Leave"]){ %>
             <option <%= status===option?"selected":"" %> <%= row.leave==="Approved"&&option!=="Leave"?"disabled":"" %>><%= option %></option>
           <% } %>
         </select></td>
-        <td><input form="<%= form %>" aria-label="Check-in for <%= p.name %>" type="time" name="start" value="<%= row.start %>" <%= paid?"disabled":"" %>></td>
-        <td><input form="<%= form %>" aria-label="Check-out for <%= p.name %>" type="time" name="end" value="<%= row.end %>" <%= paid?"disabled":"" %>></td>
-        <td><input form="<%= form %>" aria-label="Overtime minutes for <%= p.name %>" type="number" min="0" max="1440" name="extra" value="<%= row.extra||0 %>" <%= paid?"disabled":"" %>></td>
+        <td><input form="<%= form %>" aria-label="Check-in for <%= p.name %>" type="time" name="start" value="<%= row.start %>" <%= locked?"disabled":"" %>></td>
+        <td><input form="<%= form %>" aria-label="Check-out for <%= p.name %>" type="time" name="end" value="<%= row.end %>" <%= locked?"disabled":"" %>></td>
+        <td><input form="<%= form %>" aria-label="Overtime minutes for <%= p.name %>" type="number" min="0" max="1440" name="extra" value="<%= row.extra||0 %>" <%= locked?"disabled":"" %>></td>
         <td>
-          <% if(paid){ %>Paid month · Locked<% }else{ %>
+          <% if(paid){ %>Paid month · Locked<% }else if(!p.active){ %>Inactive · Locked<% }else if(future){ %>Future date<% }else{ %>
+          <% if(updatedEmployee===p.id){ %><small role="status">Attendance saved</small><% } %>
           <form id="<%= form %>" method="post">
             <input type="hidden" name="employee" value="<%= p.id %>">
             <input type="hidden" name="day" value="<%= day %>">
@@ -63,7 +66,7 @@ if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
 <script defer src="/js/attendance.js"></script>
 <% }else if(tab===1){ %><div class="work-grid">
 <% for(const p of available){ const row=recorded(p); %>
-<section><h2><%= p.name %></h2><p><%= p.role %> · <%= row.shift||"Unassigned" %> <%= row.route %> <%= row.leave?"· Leave "+row.leave:"" %></p>
+<section id="employee-<%= p.id %>"><h2><%= p.name %></h2><% if(updatedEmployee===p.id){ %><p role="status">Shift saved</p><% } %><p><%= p.role %> · <%= row.shift||"Unassigned" %> <%= row.route %> <%= row.leave?"· Leave "+row.leave:"" %></p>
 <% if(ledger(p).paid){ %><p>Paid month · <%= row.status||"No attendance" %></p><% }else{ %>
 <form class="work-fields" method="post">
 <input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="day" value="<%= day %>"><input type="hidden" name="tab" value="<%= tab %>">
@@ -79,9 +82,9 @@ if(holiday){ %><p role="status">Store holiday · <%= holiday.label %></p><% } %>
 <p><strong><%= p.name %> · <%= r.date %> · <%= r.leave %></strong><br><%= r.reason %></p>
 <% if(r.leave==="Pending"&&!ledger(p).paid){ %>
 <form class="work-row" method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="action" value="decision"><input type="hidden" name="employee" value="<%= p.id %>"><input type="hidden" name="day" value="<%= r.date %>"><button name="decision" value="Approved">Approve</button><button name="decision" value="Rejected">Reject</button></form><% }}} %>
-<% if(available.length){ %>
+<% if(canRequest.length){ %>
 <form method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="day" value="<%= day %>">
-<label>Employee<select name="employee"><% for(const p of available){ %><option value="<%= p.id %>"><%= p.name %></option><% } %></select></label><label>Reason<input name="reason" required maxlength="160"></label><button name="action" value="leave">Request leave for <%= day %></button></form><% } %></section>
+<label>Employee<select name="employee"><% for(const p of canRequest){ %><option value="<%= p.id %>"><%= p.name %></option><% } %></select></label><label>Reason<input name="reason" required maxlength="160"></label><button name="action" value="leave">Request leave for <%= day %></button></form><% }else{ %><p>No eligible employees for this date. Check attendance, existing requests and payroll locks.</p><% } %></section>
 <section><h2>Store holidays</h2>
 <% for(const h of [...config.holidays].sort((a,b)=>a.date.localeCompare(b.date))){ %>
 <form class="work-row" method="post"><input type="hidden" name="tab" value="2"><input type="hidden" name="id" value="<%= h.id %>"><span><%= h.date %> · <%= h.label %></span><button name="action" value="cancel">Remove</button></form><% } %>

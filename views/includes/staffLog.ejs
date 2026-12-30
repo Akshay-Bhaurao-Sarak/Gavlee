@@ -36,7 +36,9 @@
             <td><span class="sheet-tag"><%= row.status === "payment-review" ? "Review payment" : statusLabel(row.status,row) %></span></td>
             <td><%= row.refundState || row.remedy || "—" %> <%= row.creditPaise ? "₹"+(row.creditPaise/100).toFixed(2) : "" %><small><%= row.refundId %></small><% if (row.paymentNote) { %><small class="sheet-wrap"><%= row.paymentNote %></small><% } %></td>
           <% } %>
-          <td><a class="sheet-action" href="/account/staff?view=<%= section %>&amp;detail=<%= row._id %>" aria-label="View <%= milkLog ? row.name : row.reference %>">View</a></td>
+          <% if (selected && String(selected._id) === String(row._id)) { %>
+            <td><strong aria-current="true">Viewing</strong></td>
+          <% } else { %><td><a class="sheet-action" href="/account/staff?view=<%= section %>&amp;detail=<%= row._id %>" aria-label="View <%= milkLog ? row.name : row.reference %>">View</a></td><% } %>
         </tr>
       <% } %>
     </tbody>

@@ -285,3 +285,5 @@
 .attendance-sheet select { min-width: 7rem; }
 .attendance-sheet label { font-size: .76rem; margin-bottom: 0; }
 .workdesk:has(.attendance-sheet) { max-width: 100%; }
+.workdesk [id^="employee-"] { scroll-margin-top: 12rem; }
+.workdesk [id^="employee-"]:target { outline: 2px solid #b68c40; outline-offset: -2px; }

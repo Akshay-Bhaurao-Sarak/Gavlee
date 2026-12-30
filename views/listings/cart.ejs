@@ -79,6 +79,7 @@
         <div class="cart-total-row"><span class="cart-total-label">Total <small>(Inclusive of <%= gstPercent %>% GST)</small></span><strong>₹<span id="cartTotal">0</span></strong></div>
       </div>
       <p id="catalogStatus" role="status" hidden></p>
+      <button type="button" class="btn btn-outline-success" id="retryCatalog" hidden>Recheck availability</button>
       <p class="checkout-error" id="checkoutError" role="alert" hidden></p>
       <div class="cart-actions">
         <a class="cart-more-button" href="/listings">Add More to Cart</a>
@@ -97,6 +98,7 @@
     <div class="pickup-qr" id="pickupQr" hidden><div id="pickupQrCode"></div><strong id="pickupQrTotal"></strong><span>Show this QR code when you collect your order.</span></div>
     <strong class="order-reference" id="orderReference"></strong>
     <p class="order-reference-note" id="referenceNote"></p>
+    <% if (member && !preview) { %><a href="/account/orders">View my orders</a><% } %>
     <button class="home-button home-button-green" id="closeSuccess" type="button">Continue shopping</button>
   </div>
 </div>
@@ -115,6 +117,9 @@
     const pickup = document.getElementById("storePickup");
     const prices = new Map();
     let catalogReady = false;
+    let submitting = false;
+    const retryCatalog = document.getElementById("retryCatalog");
+    retryCatalog.addEventListener("click", refreshPickupAvailability);
     let loadingCatalog = true;
     const fulfillment = () => pickup.checked && !pickup.disabled ? "pickup" : "delivery";
     let pickupAvailable = new Set();
@@ -209,6 +214,8 @@
       heading.className = "cart-fulfillment-heading";
       heading.textContent = "Products";
       itemsElement.append(heading);
+      const totals = new Map();
+      for (const item of cart) totals.set(item.id, (totals.get(item.id) || 0) + Number(item.quantity));
       let itemsTotal = 0;
       cart.forEach((item, index) => {
         const row = document.createElement("article");
@@ -231,10 +238,50 @@
         const quantity = Math.max(1, Number(item.quantity) || 1);
         const itemPrice = unitPrice(item) * quantity;
         itemsTotal += itemPrice;
-        if (quantity > 1) {
-          const count = document.createElement("small");
-          count.textContent = quantity + " × ₹" + rupees(unitPrice(item));
-          details.append(count);
+        function changeQuantity(amount) {
+          const updated = readCart();
+          if (JSON.stringify(updated) !== JSON.stringify(cart)) return refreshPickupAvailability();
+          if (amount === 0) updated.splice(index, 1);
+          else updated[index].quantity = amount;
+          try {
+            localStorage.setItem(key, JSON.stringify(updated));
+          } catch {
+            errorElement.textContent = "Could not save the changes. Check your browser storage.";
+            errorElement.hidden = false;
+            return;
+          }
+          errorElement.hidden = true;
+          if (catalogReady) syncCheckoutOptions();
+          else refreshPickupAvailability();
+        }
+        const available = prices.get(item.id)?.available;
+        const controls = document.createElement("div");
+        controls.className = "quantity-stepper";
+        for (const delta of [-1, 1]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = delta < 0 ? "−" : "+";
+          button.setAttribute("aria-label", (delta < 0 ? "Decrease " : "Increase ") + item.title + " " + (item.flavour || ""));
+          button.disabled = delta < 0 ? quantity <= 1 : quantity >= 99 || !catalogReady ||
+            (!previewOnly && (available == null || totals.get(item.id) >= available));
+          button.onclick = () => changeQuantity(quantity + delta);
+          controls.append(button);
+          if (delta < 0) {
+            const count = document.createElement("output");
+            count.textContent = quantity;
+            controls.append(count);
+          }
+        }
+        details.append(controls);
+        if (catalogReady && !previewOnly) {
+          const product = prices.get(item.id);
+          const warning = document.createElement("small");
+          if (!product || (item.flavour && !product.options.some(o => o.name === item.flavour))) {
+            warning.textContent = "Unavailable. Remove this item.";
+          } else if (totals.get(item.id) > available) {
+            warning.textContent = available ? "Only " + available + " available across all flavours." : "Out of stock. Remove this item.";
+          }
+          if (warning.textContent) details.append(warning);
         }
         const price = document.createElement("div");
         price.className = "cart-item-price-block";
@@ -247,13 +294,7 @@
         remove.type = "button";
         remove.textContent = "×";
         remove.setAttribute("aria-label", `Remove ${item.title} from cart`);
-        remove.addEventListener("click", () => {
-          const updated = readCart();
-          updated.splice(index, 1);
-          localStorage.setItem(key, JSON.stringify(updated));
-          if (!catalogReady) refreshPickupAvailability();
-          else syncCheckoutOptions();
-        });
+        remove.addEventListener("click", () => changeQuantity(0));
         row.append(image, details, price, remove);
         itemsElement.append(row);
       });
@@ -273,16 +314,24 @@
       }
     }
 
+    let checkoutRevision = 0;
+    let retryKey;
     function syncCheckoutOptions() {
+      const revision = ++checkoutRevision;
+      retryKey = null;
       const cart = readCart();
+      const quantities = new Map();
       const validPrices = catalogReady && (previewOnly || cart.every(item => {
         const product = prices.get(item.id);
-        return product && (!item.flavour || product.options.some(option => option.name === item.flavour));
+        const total = (quantities.get(item.id) || 0) + Number(item.quantity);
+        quantities.set(item.id, total);
+        return product && total <= product.available && (!item.flavour || product.options.some(option => option.name === item.flavour));
       }));
       const status = document.getElementById("catalogStatus");
       status.hidden = validPrices || previewOnly;
+      retryCatalog.hidden = loadingCatalog || validPrices || previewOnly;
       status.textContent = loadingCatalog ? "Checking prices…" : !catalogReady ?
-        "Could not check prices. Refresh the cart to try again." : "A product or flavour is no longer available. Remove it to continue.";
+        "Could not check prices. Please retry." : "Check the highlighted items and adjust your cart to continue.";
       pickup.disabled = !cart.length || !cart.every(item => pickupAvailable.has(item.id));
       if (pickup.disabled) checkoutForm.elements.fulfillment.value = "delivery";
       document.getElementById("pickupHint").textContent = loadingCatalog ? "Checking availability…" : !catalogReady ? "Availability unknown" :
@@ -299,8 +348,18 @@
       document.getElementById("cashTitle").textContent = delivery ? "Cash on delivery" : "Pay at store";
       document.getElementById("codDetail").textContent = delivery ? "Pay when your order arrives" : "Pay when you collect your order";
       const submit = document.getElementById("placeOrder");
-      submit.disabled = previewOnly || !validPrices || (delivery && editing && !confirmedAddress);
-      submit.textContent = previewOnly ? "Preview only · Ordering offline" : "Place Order";
+      submit.disabled = submitting || !cart.length || previewOnly || !validPrices || (delivery && editing && !confirmedAddress);
+      // A pending checkout can itself have reserved the last unit.
+      if (!validPrices && catalogReady && !submitting && !previewOnly && cart.length && (!delivery || !editing || confirmedAddress)) {
+        checkoutIdentity([...paymentInputs].find(input => input.checked)?.value).then(({ storageKey }) => {
+          if (revision !== checkoutRevision || submitting || !sessionStorage.getItem(storageKey)) return;
+          retryKey = storageKey;
+          status.textContent = "Your previous checkout may have reserved this stock. Retry it or check My orders.";
+          submit.textContent = "Retry checkout";
+          submit.disabled = false;
+        }).catch(() => { /* Keep checkout disabled when storage is unavailable. */ });
+      }
+      submit.textContent = previewOnly ? "Preview only · Ordering offline" : submitting ? "Processing…" : "Place Order";
     }
 
     const savedAddress = document.getElementById("savedAddress");
@@ -355,7 +414,7 @@
     });
 
     // Send product selections so the server can calculate the final total from catalog prices.
-    async function createOrder(paymentMethod) {
+    async function checkoutIdentity(paymentMethod) {
       const cart = readCart();
       const body = JSON.stringify({
         items: cart.map(item => ({
@@ -371,22 +430,34 @@
       const owner = "<%= member ? member._id : 'guest' %>";
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(owner + body));
       const storageKey = "gavleeCheckout:" + Array.from(new Uint8Array(digest)).join("-");
-      const requestKey = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+      return { storageKey, body, cart };
+    }
+
+    async function createOrder(paymentMethod) {
+      const retry = retryKey;
+      const { storageKey, body, cart } = await checkoutIdentity(paymentMethod);
+      const existing = sessionStorage.getItem(storageKey);
+      if (retry && (retry !== storageKey || !existing)) throw new Error("Checkout changed. Review your cart.");
+      const requestKey = existing || crypto.randomUUID();
       sessionStorage.setItem(storageKey, requestKey);
       const response = await fetch("/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
         body,
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (data.expired) sessionStorage.removeItem(storageKey);
-      if (!response.ok) throw new Error(data.error || "Could not place this order.");
-      return { ...data, storageKey };
+      if (!response.ok) {
+        if (response.status === 409) retryCatalog.hidden = false;
+        throw new Error(data.error || "Could not place this order.");
+      }
+      if (!data.reference) throw new Error("Order not confirmed. Check your orders before retrying.");
+      return { ...data, storageKey, cart };
     }
 
 
 
-    function showConfirmation(order, storageKey) {
+    function showConfirmation(order, storageKey, submittedCart) {
       const pickup = order.fulfillment === "pickup";
       const mixed = order.fulfillment === "mixed";
       document.getElementById("successKicker").textContent = mixed ? "HOME DELIVERY AND STORE PICKUP"
@@ -405,16 +476,29 @@
       if (pickup || mixed) {
         document.getElementById("pickupQrTotal").textContent = pickup ? `Order total: ₹${rupees(order.total)}` : "";
         const qrText = pickup ? `Reference: ${order.reference}\nTotal: INR ${rupees(order.total)}` : `Reference: ${order.reference}`;
-        if (window.QRCode) new QRCode(qrContainer, { text: qrText, width: 176, height: 176, colorDark: "#25251f", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+        try {
+          new QRCode(qrContainer, { text: qrText, width: 176, height: 176, colorDark: "#25251f", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+        } catch {
+          pickupQr.hidden = true;
+          document.getElementById("successDetail").textContent = "Order placed. Show your order reference at the store for pickup.";
+        }
       }
-      document.getElementById("referenceNote").textContent = order.fulfillment === "pickup"
+      document.getElementById("referenceNote").textContent = order.fulfillment === "pickup" && !pickupQr.hidden
         ? "Scan this QR code when collecting your items from the store. Thank you."
         : `Order total: ₹${rupees(order.total)}. Please keep this reference for your records.`;
       if (order.discountPaise) document.getElementById("referenceNote").textContent +=
         " Batch discount before tax: ₹" + rupees(order.discountPaise / 100) + ".";
-      localStorage.removeItem(key);
-      sessionStorage.removeItem(storageKey);
-      if (countElement) { countElement.textContent = "0"; countElement.hidden = true; }
+      try {
+        sessionStorage.removeItem(storageKey);
+        if (JSON.stringify(readCart()) === JSON.stringify(submittedCart)) {
+          localStorage.removeItem(key);
+          if (countElement) { countElement.textContent = "0"; countElement.hidden = true; }
+        } else {
+          document.getElementById("referenceNote").textContent += " Your cart changed during checkout. Review it before ordering again.";
+        }
+      } catch {
+        document.getElementById("referenceNote").textContent += " Order placed. Check your cart before ordering again.";
+      }
       <% if (member) { %>
       if (!pickup && !document.querySelector('#accountMenu a[href="/account/track"]')) {
         const link = document.createElement("a");
@@ -438,7 +522,12 @@
       if (!document.getElementById("deliveryAddressOptions").hidden && destination() === "new" && !confirmedAddress) return;
       errorElement.hidden = true;
       const submitButton = document.getElementById("placeOrder");
+      submitting = true;
       submitButton.disabled = true;
+      const release = () => {
+        submitting = false;
+        syncCheckoutOptions();
+      };
       try {
         const method = [...paymentInputs].find(input => input.checked)?.value;
         if (method === "online" && !window.Razorpay) throw new Error("Razorpay could not load. Refresh to try again.");
@@ -460,28 +549,40 @@
                   method: "POST", headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ razorpayOrderId: payment.razorpay_order_id, razorpayPaymentId: payment.razorpay_payment_id, razorpaySignature: payment.razorpay_signature }),
                 });
-                const order = await verified.json();
-                if (!verified.ok) throw new Error(order.error || "Payment could not be confirmed.");
-                showConfirmation(order, result.storageKey);
-              } catch (error) { errorElement.textContent = error.message; errorElement.hidden = false; }
-              finally { submitButton.disabled = false; }
+                const order = await verified.json().catch(() => ({}));
+                if (!verified.ok || !order.reference) {
+                  errorElement.textContent = (order.error || "Payment could not be confirmed. Check your orders before retrying.") + " Payment ID: " + payment.razorpay_payment_id;
+                  errorElement.hidden = false;
+                  return;
+                }
+                showConfirmation(order, result.storageKey, result.cart);
+              } catch {
+                errorElement.textContent = "Payment confirmation pending. Keep ID " + payment.razorpay_payment_id + " and check your orders before paying again.";
+                errorElement.hidden = false;
+              }
+              finally { if (orderSuccess.hidden) release(); }
             },
-            modal: { ondismiss: () => { submitButton.disabled = false; } },
+            modal: { ondismiss: () => {
+              release();
+              if (errorElement.hidden) {
+                errorElement.textContent = "Checkout closed. Your cart is saved. If you paid, check your orders before retrying.";
+                errorElement.hidden = false;
+              }
+            } },
           });
           checkout.on("payment.failed", failure => {
             errorElement.textContent = failure.error?.description || "Payment was not completed. Please try again.";
             errorElement.hidden = false;
-            submitButton.disabled = false;
           });
           checkout.open();
         } else {
-          showConfirmation(result, result.storageKey);
-          submitButton.disabled = false;
+          showConfirmation(result, result.storageKey, result.cart);
         }
       } catch (error) {
+        release();
+        retryCatalog.hidden = false;
         errorElement.textContent = error.message;
         errorElement.hidden = false;
-        submitButton.disabled = false;
       }
     });
     document.getElementById("closeSuccess").addEventListener("click", () => { window.location.href = "/listings"; });

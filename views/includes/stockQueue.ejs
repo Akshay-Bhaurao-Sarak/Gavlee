@@ -1,26 +1,53 @@
-<div class="d-flex align-items-center justify-content-between">
-  <h2>Inventory by product</h2><a href="#queue">Orders Queue (<%= orders.length %>) ↓</a>
+<%
+  const { counts, filter, after, rows, total, more } = stockView;
+  const base = "/account/staff?view=inventory";
+  const cards = [
+    ["available", "Available stock", "In stock", "boxes-stacked"],
+    ["soon", "Expiring soon", "Within 48 hours", "clock"],
+    ["reorder", "Reorder required", "Based on sales", "cart-plus"],
+    ["expired", "Expired stock", "Awaiting disposal", "calendar-xmark"],
+  ];
+%>
+<div class="stock-content">
+  <nav class="stock-cards" aria-label="Filter inventory by product">
+    <% for (const [key, label, hint, icon] of cards) { %>
+      <a href="<%= filter === key ? base : base + '&stock=' + key %>" class="stock-card stock-<%= key %>" <% if (filter === key) { %>aria-current="page"<% } %>>
+        <span><i aria-hidden="true" class="fa-solid fa-<%= icon %>"></i> <%= label %></span>
+        <strong><%= counts[key] %></strong> <small><%= counts[key] === 1 ? "product" : "products" %></small>
+        <small class="stock-hint"><%= hint %></small>
+      </a>
+    <% } %>
+  </nav>
+  <div class="queue-heading">
+    <h2>Products (<%= total %>)</h2>
+    <a href="<%= base %>&amp;stock=low" <% if (filter === "low") { %>aria-current="page"<% } %>>Low stock (<%= counts.low %>)</a>
+    <% if (filter || after) { %><a href="<%= base %>">Show all</a><% } %>
+    <a href="#queue">Orders Queue ↓</a>
+  </div>
+  <% if (demo) { %><small>Estimated dates are for illustration only. Alerts use recorded batches.</small><% } %>
+  <div class="store-sheet stock-table" tabindex="0" role="region" aria-label="Product inventory">
+    <table>
+      <thead><tr><th>Product</th><th>Available</th><th>Next expiry</th><th>Suggested reorder</th><th>Action</th></tr></thead>
+      <tbody>
+        <% if (!rows.length) { %><tr><td class="sheet-empty" colspan="5">No products to show.</td></tr><% } %>
+        <% for (const item of rows) {
+             const sample = demo && !item.next && !item.expired && shelfLife.estimate(item.title); %>
+          <tr>
+            <th scope="row"><%= item.title %><%= item.hidden ? " · Hidden" : "" %>
+              <% if (sample) { %><small>Made <%= shelfLife.manufactured %> (estimate)</small><% } %>
+            </th>
+            <td><span class="sheet-tag <%= item.available <= 5 ? 'sheet-low' : '' %>"><%= item.available === 0 ? "Out of stock" : item.available <= 5 ? item.available + " · Low" : item.available %></span></td>
+            <td class="stock-date">
+              <%= item.next ? shelfLife.format.format(item.next) : sample?.expiry || "—" %>
+              <% if (item.soon) { %><small>Within 48 hours</small><% } %>
+              <% if (item.expired) { %><small class="stock-expired"><%= item.expired %> expired</small><% } %>
+            </td>
+            <td class="stock-suggestion"><%= item.reorder || "—" %></td>
+            <td><a class="sheet-action" href="/listings/<%= item.id %>/edit#batches" aria-label="Manage batches for <%= item.title %>">Manage</a></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% if (more) { %><a href="<%= base %>&amp;stock=<%= filter %>&amp;after=<%= rows.at(-1).id %>">Next 40 products →</a><% } %>
 </div>
-<p>Available stock excludes reserved units. The queue below lists orders awaiting pickup or delivery.</p>
-<% if (demo) { %><p>Dates for products without recorded batches are estimates.</p><% } %>
-<div class="store-sheet" tabindex="0" role="region" aria-label="Inventory and queued orders">
-  <table>
-    <thead><tr><th>Product</th><th>Available</th><th>Date of manufacturing</th><th>Next expiry</th><th>Queued order</th></tr></thead>
-    <tbody>
-      <% for (const item of stockRows.slice(0,40)) {
-           const remaining = availableStock(item);
-           const lots = item.batches.filter(b=>b.units>0).sort((a,b)=>a.expiresAt-b.expiresAt);
-           const sample = demo && !lots.length && shelfLife.estimate(item.title);
-           const queued = ops.queue.get(String(item._id)); %>
-        <tr>
-          <th scope="row"><a href="/listings/<%= item._id %>/edit#batches" title="Manage batches"><%= item.title %></a><%= item.hidden ? " · Hidden" : "" %></th>
-          <td><span class="sheet-tag <%= remaining <= 5 ? 'sheet-low' : '' %>"><%= remaining %><%= remaining === 0 ? " · Out" : remaining <= 5 ? " · Low" : "" %></span></td>
-          <td><%= demo && !lots.length ? shelfLife.manufactured : "—" %></td>
-          <td><%= lots.length ? shelfLife.format.format(lots[0].expiresAt) : sample?.expiry || "—" %></td>
-          <td><%= demo ? 0 : queued?.size || 0 %></td>
-        </tr>
-      <% } %>
-    </tbody>
-  </table>
-</div>
-<% if (stockRows.length > 40) { %><a href="/account/staff?view=inventory&amp;after=<%= stockRows[39]._id %>">Next 40 products →</a><% } %>

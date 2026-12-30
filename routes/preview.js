@@ -53,6 +53,7 @@ router.get("/", (req, res) => res.render("listings/intro"));
 router.get("/home", (req, res) => res.render("listings/home"));
 const workforce = require("./workforce");
 router.get("/manage/:section", (req, res, next) => res.locals.manager ? workforce.page(req, res, next) : res.sendStatus(403), workforce.errors);
+router.get(["/privacy", "/terms"], (req, res) => res.render("storeInfo", { privacy: req.path === "/privacy" }));
 router.get("/inventor", (req, res) => res.render("listings/inventor"));
 router.get("/account/staff/alerts", (req, res) => res.locals.manager
     ? res.render("includes/stockAlerts", { inventory: { urgent: [], low: [] } }) : res.sendStatus(403));

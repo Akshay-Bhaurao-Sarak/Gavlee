@@ -256,7 +256,7 @@ function testCheckout(member) {
     return Boolean(member && !member.isStaff && process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_") && process.env.RAZORPAY_KEY_SECRET);
 }
 app.use((req, res, next) => {
-    res.locals.cartOnline = !demo || testCheckout(res.locals.member);
+    res.locals.cartOnline = demo ? testCheckout(res.locals.member) : Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
     next();
 });
 if (demo) {
@@ -271,6 +271,7 @@ app.use("/account", accounts.router);
 app.get("/", (req, res) => res.render("listings/intro.ejs"));
 app.get("/home", (req, res) => res.render("listings/home"));
 app.get("/inventor", (req, res) => res.render("listings/inventor.ejs"));
+app.get(["/privacy", "/terms"], (req, res) => res.render("storeInfo", { privacy: req.path === "/privacy" }));
 app.get("/cart", (req, res) => res.locals.manager ? res.redirect("/home") : res.render("listings/cart.ejs", { deliveryFee: DELIVERY_FEE }));
 // Check the current catalog so an old cart still shows the right pickup options.
 app.post("/cart/pickup-availability", validate.pickup, requireDatabase, async (req, res, next) => {
@@ -281,7 +282,7 @@ app.post("/cart/pickup-availability", validate.pickup, requireDatabase, async (r
         if (req.body.includePrices === true) {
             const products = await Listing.find({ _id: { $in: validIds }, hidden: { $ne: true } });
             return res.json(products.map(product => ({
-                id: product.id, price: product.price, pickup: product.storePickup === true,
+                id: product.id, price: product.price, available: Math.floor(catalog.available(product)), pickup: product.storePickup === true,
                 options: product.getFlavourOptions().map(({ name, price }) => ({ name, price })),
             })));
         }
@@ -582,7 +583,7 @@ app.post("/listings/:id/batches", requireManager, validate.batch, async (req, re
     const result = await Listing.updateOne({ _id: id, __v: product.__v ?? null, "stockHolds.0": { $exists: false } }, change);
     if (!result.modifiedCount) return res.status(409).send("Stock changed. Reload before adjusting batches.");
     await catalog.stockChanged(id);
-    res.redirect(303, `/listings/${id}/edit`);
+    res.redirect(303, `/listings/${id}/edit?updated=${action}#batches`);
 });
 
 app.post("/listings/:id/stock", requireManager, validate.stock, async (req, res) => {
@@ -601,7 +602,7 @@ app.post("/listings/:id/stock", requireManager, validate.stock, async (req, res)
     }, { $set: { stock: Number(stock) }, $inc: { __v: 1 } });
     if (!result.matchedCount) return res.status(409).send("Stock changed. Reload the product before adjusting it.");
     await catalog.stockChanged(req.params.id);
-    res.redirect(303, `/listings/${req.params.id}/edit`);
+    res.redirect(303, `/listings/${req.params.id}/edit?updated=stock#stock-level`);
 });
 
 app.post("/listings", requireManager, validate.product, async (req, res) => {
@@ -628,8 +629,15 @@ app.post("/listings", requireManager, validate.product, async (req, res) => {
 
 app.get("/listings/:id/edit", requireManager, async (req, res) => {
     let { id } = req.params;
-    const listing = await Listing.findById(id);
-    res.render("listings/edit.ejs", { listing });
+    const listing = await Listing.findById(id).select("+stockHolds");
+    if (!listing) return res.sendStatus(404);
+    const metrics = await require("./utils/planning").details(listing, require("./routes/staff").active);
+    const notices = new Map([
+        ["stock", "Stock level saved."], ["restock", "New batch added to stock."],
+        ["discount", "Batch discount saved."], ["discard", "Expired batch discarded."],
+        ["label", "Expiry date assigned to existing stock."],
+    ]);
+    res.render("listings/edit.ejs", { listing, metrics, notice: notices.get(req.query.updated) });
 });
 
 app.put("/listings/:id", requireManager, validate.product, async (req, res) => {

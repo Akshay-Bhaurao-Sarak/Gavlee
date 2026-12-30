@@ -52,31 +52,62 @@
        const statusLabel = (status, order) => ({placed:"pending", preparing:"confirmed", completed: order.fulfillment === "pickup" ? "picked up" : "delivered"})[status] || status;
        if (staff && preview) { %><p class="account-panel">Store data is temporarily unavailable. Reconnect to manage operations.</p><% }
        if (show("inventory")) { %>
-      <% if (section && ops) { %>
-        <%- include("includes/stockQueue") %>
-      <% } %>
-      <section class="account-panel" id="stockAlerts"><%- include("includes/stockAlerts", { inventory }) %></section>
-      <script>
-        setInterval(async () => {
-          if (document.hidden) return;
-          try {
-            const response = await fetch("/account/staff/alerts", { redirect: "error" });
-            if (response.ok) document.getElementById("stockAlerts").innerHTML = await response.text();
-          } catch { /* Keep the last successful view when temporarily offline. */ }
-        }, 30000);
-      </script>
-      <% if (typeof planning !== "undefined" && planning.length) { %>
-        <details class="account-panel">
-          <summary>Reorder and expiry estimates (<%= planning.length %>)</summary>
-          <p>Three days of cover based on completed orders placed in the last 14 full days. Review expiry risk before ordering. Discards count from tracking start.</p>
-          <% for (const item of planning) { %>
-            <p><a href="/listings/<%= item.id %>/edit"><%= item.title %></a> · <%= item.daily %> units/day · Order <%= item.reorder %> · At risk <%= item.risk %> · Discarded <%= item.discarded %></p>
-          <% } %>
-        </details>
+      <% if (!preview && section && ops) { %>
+        <section id="inventory-board" aria-label="Inventory summary"><%- include("includes/stockQueue") %></section>
+        <script defer src="/js/inventory-board.js"></script>
+      <% } else if (!preview) {
+           const estimates = planning.filter(item => item.risk || item.reorder || item.discarded);
+           const reorders = estimates.filter(item => item.reorder > 0); %>
+        <div class="stock-overview">
+          <div id="stockAlerts"><%- include("includes/stockAlerts", { inventory }) %></div>
+          <details class="stock-summary">
+            <summary>Reorder suggestions <span class="sheet-tag"><%= reorders.length %></span></summary>
+            <p><%= reorders.length ? "Suggested quantities cover three days, based on the last 14 days of completed orders." : "No reorders suggested." %></p>
+            <% for (const item of reorders) { %>
+              <a href="/listings/<%= item.id %>/edit#batches"><%= item.title %><small>Order <%= item.reorder %> units</small></a>
+            <% } %>
+            <% if (estimates.length) { %>
+              <details class="stock-history">
+                <summary>Sales and waste estimates</summary>
+                <% for (const item of estimates) { %>
+                  <a href="/listings/<%= item.id %>/edit#batches"><%= item.title %>
+                    <small><%= item.daily %> sold/day · <%= item.risk %> at risk · <%= item.discarded %> discarded</small>
+                  </a>
+                <% } %>
+              </details>
+            <% } %>
+          </details>
+        </div>
+        <script>
+          const alertsPanel = document.getElementById("stockAlerts");
+          setInterval(async () => {
+            if (document.hidden) return;
+            try {
+              const response = await fetch("/account/staff/alerts", { redirect: "error" });
+              if (!response.ok) return;
+              const next = document.createElement("template");
+              next.innerHTML = await response.text();
+              for (const panel of alertsPanel.children) {
+                const update = next.content.getElementById(panel.id);
+                if (update && !panel.contains(document.activeElement) && panel.innerHTML !== update.innerHTML)
+                  panel.replaceChildren(...update.childNodes);
+              }
+            } catch { /* Keep the previous alerts while offline. */ }
+          }, 30000);
+        </script>
       <% } %>
     <% } if (show("payments")) { %>
       <% if (section && ops) { %><%- include("includes/staffLog", { statusLabel }) %><% } %>
       <% if (section && ops && selected) { %>
+        <section class="account-panel">
+          <h2>Order details</h2>
+          <% for (const line of selected.items) { %>
+            <p><%= line.quantity %> × <%= line.title %> <%= line.flavour %> · ₹<%= (line.unitPrice * line.quantity).toFixed(2) %></p>
+          <% } %>
+          <p><%= selected.fulfillment %> · <%= statusLabel(selected.status, selected) %> · Total ₹<%= selected.total.toFixed(2) %></p>
+          <% if (selected.rider) { %><p>Assigned rider · <%= selected.rider %></p><% } %>
+          <% if (staffActive.includes(selected.status)) { %><a href="/account/staff?view=inventory#order-<%= selected._id %>">Manage this order</a><% } %>
+        </section>
         <section class="account-panel">
           <h2>Orders placed today · <%= ops.today %> IST</h2>
           <p>Order value by method, including amounts still due.</p>
@@ -115,10 +146,16 @@
     <% } if (!staff || show("inventory")) { %>
       <% if (staff) { %>
         <h2 id="queue">Orders Queue (<%= orders.length %>)</h2>
-        <% if (orders.length) { %><p>Oldest orders appear first. Check the items, assign a rider for delivery and update the order status.</p><% } %>
+        <% if (typeof queueUpdate !== "undefined" && queueUpdate.status === "completed") { %>
+          <p class="queue-result" role="status">Order <%= queueUpdate.reference %> marked as <%= statusLabel(queueUpdate.status, queueUpdate) %>. Removed from the active queue.</p>
+        <% } %>
+        <% if (typeof queueError !== "undefined" && !orders.some(o => o.id === queueError.id)) { %>
+          <p role="alert" autofocus tabindex="-1"><%= queueError.message %></p>
+        <% } %>
+        <% if (orders.length) { %><p>Oldest orders first.</p><% } %>
       <% } %>
     <% const samples = demo && page === "orders" && !member.isStaff;
-       if (!orders.length && !samples) { %><p class="account-panel"><%= staff ? "No orders are waiting. New delivery and pickup orders will appear here." : "No orders yet." %></p><% } %>
+       if (!orders.length && !samples) { %><p class="account-panel"><%= staff ? "No orders waiting." : "No orders yet." %></p><% } %>
     <% if (samples) { %>
       <article class="account-panel"><h2>Store pickup · Collected</h2><p>Sample order · Cow milk · 1 L · ₹70</p><strong>Gavlee Store, Phase 1, Hinjewadi, Pune 411057</strong></article>
       <article class="account-panel"><h2>Home delivery · Delivered</h2><p>Sample order · Cow milk · 1.5 L · ₹105</p><strong>Flat 402, Park Street, Wakad, Pune 411057</strong></article>
@@ -131,6 +168,7 @@
         <p><%= order.createdAt.toLocaleDateString("en-IN") %> · <%= order.fulfillment %> · ₹<%= order.total %></p>
         <% if (order.discountPaise) { %><p>Batch discount before tax · ₹<%= (order.discountPaise / 100).toFixed(2) %></p><% } %>
         <% if (page === "track") { %><p>Delivering to <%= order.address %></p><% } %>
+        <% if (!staff && order.rider && !["completed","expired"].includes(order.status)) { %><p>Assigned rider · <%= order.rider %></p><% } %>
         <% for (const item of order.items) {
             if (page === "track" && item.fulfillment === "pickup") continue; %>
           <div><%= item.quantity %><%= order.milkDay ? " L of" : " ×" %> <%= item.title %> <%= item.flavour %> · <%= item.fulfillment %></div>
@@ -141,22 +179,31 @@
           <% } %>
           <p><strong>Customer</strong> <%= order.customer.name %> <%= order.customer.phone %></p>
           <% if (order.address) { %><p><strong>Deliver to</strong> <%= order.address %></p><% } %>
+          <% const next = ops.nextStatus(order);
+             const step = {preparing:"Confirm order", packed:"Mark packed", "ready for pickup":"Ready for pickup",
+               "out for delivery":"Send out for delivery", completed:order.fulfillment === "pickup" ? "Mark picked up" : "Mark delivered"}[next]; %>
+          <% if (typeof queueError !== "undefined" && queueError.id === order.id) { %>
+            <p role="alert" autofocus tabindex="-1"><%= queueError.message %></p>
+          <% } else if (typeof queueUpdate !== "undefined" && queueUpdate.id === order.id) { %>
+            <p class="queue-result" role="status">Order updated · <%= statusLabel(order.status, order) %><%= order.rider ? " · Rider: " + order.rider : "" %></p>
+          <% } %>
           <form class="queue-actions" method="post">
+            <input type="hidden" name="action" value="queue">
             <input type="hidden" name="reference" value="<%= order.reference %>">
+            <input type="hidden" name="orderId" value="<%= order.id %>">
+            <input type="hidden" name="previousStatus" value="<%= order.status %>">
+            <input type="hidden" name="previousRider" value="<%= order.rider || '' %>">
             <% if (order.fulfillment !== "pickup") { %>
-              <label>Assigned rider<input name="rider" value="<%= order.rider || '' %>" maxlength="80" placeholder="Rider name"></label>
+              <label>Assigned rider<input name="rider" value="<%= order.rider || '' %>" maxlength="80" placeholder="Rider name" <%= next === "out for delivery" || order.status === "out for delivery" ? "required" : "" %>></label>
+              <button name="status" value="<%= order.status %>">Save rider</button>
             <% } %>
-            <label>Order status<select name="status">
-              <% for (const status of [order.status, ops.nextStatus(order)]) { %>
-                <option value="<%= status %>"><%= statusLabel(status, order) %></option>
-              <% } %>
-            </select></label>
-            <button>Update order</button>
+            <button name="status" value="<%= next %>"><%= step %></button>
           </form>
         <% } else if (order.milkDay) { %>
           <p><%= order.cashbackBasePaise ? "Monthly plan" : "Morning subscription" %> · Wallet · <%= order.milkDay %></p>
         <% } else if (page === "orders") { %>
           <button data-reorder="<%= order.reference %>">Reorder</button><span role="alert"></span>
+          <a href="/account/support?reference=<%= encodeURIComponent(order.reference) %>">Get help with this order</a>
         <% } %>
       </article>
     <% } %>
@@ -233,7 +280,7 @@
               <button name="action" value="reopen">Reopen ticket</button>
             </div>
           <% } else { %>
-          <% if (transactions && report.reference) { %>
+          <% if (typeof remedies !== "undefined" && remedies.get(report.reference) === customer.id) { %>
             <p>For completed orders, choose one full-order remedy.</p>
             <button name="action" value="credit">Credit full order to wallet</button>
             <button name="action" value="replace">Replace full order</button>
@@ -303,7 +350,7 @@
             <label>Label<input readonly value="<%= place.label %>"></label>
             <button type="button" data-edit>Edit address</button>
             <% if (!index && member.addresses.length < 10) { %><button type="button" data-add>Add a new address</button><% } %>
-            <button class="remove" name="action" value="delete" formnovalidate>Delete address</button>
+            <button type="submit" class="remove" name="action" value="delete" formnovalidate>Delete address</button>
             <% if (index) { %><button name="action" value="default" formnovalidate>Make default</button><% } %>
           </div>
           <fieldset hidden disabled>
@@ -430,9 +477,9 @@
       <a href="/account/support?view=tickets">View tickets <span aria-hidden="true">→</span></a>
     </div>
     <form method="post" enctype="multipart/form-data" class="account-panel">
-      <label>Order reference (optional)<input name="reference" maxlength="100"></label>
-      <label>Issue<select name="issue"><option>General enquiry</option><option>Missed delivery</option><option>Spoiled milk</option><option>Missing crate</option><option>Wrong item</option><option>Other</option></select></label>
-      <label>How can we help?<textarea name="details" maxlength="600" required></textarea></label>
+      <label>Order reference (optional)<input name="reference" maxlength="100" value="<%= typeof supportReference === 'string' ? supportReference : '' %>"></label>
+      <label>Issue<select name="issue"><% for (const issue of ticketIssues) { %><option <%= issue === supportIssue ? "selected" : "" %>><%= issue %></option><% } %></select></label>
+      <label>How can we help?<textarea name="details" maxlength="600" required><%= typeof supportText === "string" ? supportText : "" %></textarea></label>
       <label>Photo evidence (optional, JPEG or PNG up to 1 MB)<input type="file" accept="image/jpeg,image/png" name="photo"></label>
       <% if (demo) { %><p>Use sample photos only. Anyone switching to Store Manager can see these tickets.</p><% } %>
       <button>Submit Ticket</button>
